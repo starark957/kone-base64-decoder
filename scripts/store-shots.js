@@ -135,11 +135,19 @@ ${stub}`,
       fs.writeFileSync(path.join(OUT, s.file), Buffer.from(data, 'base64'));
       console.log(`store/images/${s.file} (${s.w}×${s.h})`);
     }
+    // 브라우저를 정상 종료한다. 첫 프로세스만 kill하면 자식 프로세스가 남아 임시 프로필을 지우지 못한다.
+    await page.send('Browser.close').catch(() => {});
     page.close();
   } finally {
-    proc.kill();
+    const exited = new Promise((r) => proc.once('exit', r));
+    if (proc.exitCode === null) await Promise.race([exited, sleep(5000)]);
+    if (proc.exitCode === null) proc.kill();
     await sleep(500);
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+    try {
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    } catch {
+      console.warn(`임시 프로필을 지우지 못했습니다: ${profile}`);
+    }
   }
 }
 
