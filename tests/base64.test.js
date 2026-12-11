@@ -203,6 +203,13 @@ test.describe('그대로 둬야 하는 문자열', () => {
       'www.example.com/UmFkUm9hY2hIRA==', 'https://e.com/?q=YWJj==/x',
     ]) none(s);
   });
+  test('긴 Base64 덩어리를 /로 나눈 패딩 없는 짧은 조각은 보지 않는다', () => {
+    for (const s of [
+      'TnphWg/i/CzAz3T/h7BR6xX+X/aQ+dxqd9p4xocrZVFbesEJcqQWrlrhF3rp7sl+', // TnphWg: NzaZ로 풀릴 수 있는 6자 조각
+      'U2isygHGaWADkkZFxYW7HXyMWtCEWwuU2yz/a1nmu4U', // a1nmu4U (7자)
+      'TGNpYg/wmqqQ4qfHLxYuL0Mf+wzbTqfb7G29MOVaP0e', // TGNpYg (6자)
+    ]) none(s);
+  });
   test('/로 이은 일반 낱말·수식', () => {
     for (const s of ['말딸/MMD', '[후원/말딸/MMD]', 'HP=100/200', 'x==/y', 'a=b/c', 'Season12/RJ01235295']) {
       none(s);

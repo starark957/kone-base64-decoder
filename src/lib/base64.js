@@ -203,10 +203,12 @@
       }
       // `/`는 Base64 글자이기도 해서 `후타/UmFk...==`처럼 구분자로 붙으면 한 덩어리로 잡힌다.
       // 통째로 풀리지 않을 때만 `/`로 나눠 조각마다 다시 본다. 주소의 경로는 나누지 않는다.
+      // 긴 Base64 덩어리(바이너리 등)를 나누면 짧은 조각이 우연히 풀릴 수 있어서, 조각은 패딩(=)이 있거나
+      // SPLIT_PART_MIN_LENGTH자 이상일 때만 본다.
       if (original.includes('/') && !inUrl(text, m.index)) {
         let start = m.index;
         for (const part of original.split('/')) {
-          const d = part ? decodeDeep(part, opts) : null;
+          const d = part.endsWith('=') || part.length >= SPLIT_PART_MIN_LENGTH ? decodeDeep(part, opts) : null;
           if (d) push(start, part, d);
           start += part.length + 1;
         }
@@ -214,6 +216,9 @@
     }
     return out;
   }
+
+  /** `/`로 나눈 조각 중 패딩 없는 것은 이 길이부터 본다(findMatches). */
+  const SPLIT_PART_MIN_LENGTH = 8;
 
   /**
    * text의 index 위치에서 시작하는 덩어리가 주소의 일부인지:
