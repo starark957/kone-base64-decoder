@@ -94,6 +94,26 @@ test.describe('바꿔야 하는 문자열', () => {
     assert.equal(only('SGVsbG8K').text, 'Hello'); // echo Hello | base64 (끝 줄바꿈)
   });
 
+  test('패딩(=)을 뗀 10·11·14·15자도 결과가 자연스러운 글이면 푼다', () => {
+    const cases = { WW91VHViZQ: 'YouTube', UmVkZ2VjdFg: 'RedgectX', SGVsbG8gS29uZQ: 'Hello Kone', TWFjQm9vayBQcm8: 'MacBook Pro' };
+    for (const [token, text] of Object.entries(cases)) {
+      assert.equal(enc(text).replace(/=+$/, ''), token);
+      assert.equal(only(`글 ${token} 끝`).text, text, token);
+      assert.equal(only(token, AREA.title).text, text, token);
+    }
+  });
+
+  test('코네 실제 제목: UmVkZ2VjdFg 영상 몇개 → RedgectX', () => {
+    const text = 'UmVkZ2VjdFg 영상 몇개';
+    const m = only(text, AREA.title);
+    assert.equal(text.slice(m.start, m.end), 'UmVkZ2VjdFg');
+    assert.equal(m.text, 'RedgectX');
+  });
+
+  test('대문자로 이어 붙인 영어 이름 (iPhone)', () => {
+    assert.equal(only('aVBob25l', AREA.title).text, 'iPhone');
+  });
+
   test('제목 속 16자 이상은 패딩 없이도', () => {
     const token = enc('제목 속 긴 문장').replace(/=+$/, '');
     assert.ok(token.length >= 16);
@@ -112,9 +132,20 @@ test.describe('그대로 둬야 하는 문자열', () => {
 
   test('긴 영단어', () => none('internationalization'));
   test('SHA-256 Hex 해시', () => none('9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'));
-  test('패딩 없는 짧은 덩어리: 8·12자가 아니면 그대로', () => {
+  test('패딩 없는 짧은 덩어리: 8자 미만이면 그대로', () => {
     none('a29uZQ 입니다'); // kone에서 패딩을 뗀 6자
-    none('SGVsbG8gS29uZQ'); // Hello Kone에서 패딩을 뗀 14자
+    none('a29uZQ', AREA.title);
+  });
+  test('패딩 없는 10~15자 코드·낱말은 그대로', () => {
+    for (const s of [
+      'RJ01234567', 'HelloWorld', 'Chapter123', // 10자
+      'ABCDEFGHIJK', 'iPhone15Pro', 'KoneDecoder', '2024Season1', // 11자
+      'Season2024ab', 'userName1234', 'PlayStation5', 'MinecraftMod', // 12자
+      'GalaxyS24Ultra', // 14자
+    ]) {
+      none(`글 ${s} 끝`);
+      none(s, AREA.title);
+    }
   });
   test('패딩 없는 8·12자: 결과가 깨진 글자 조합이면 그대로', () => {
     for (const s of [

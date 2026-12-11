@@ -90,6 +90,13 @@ test('게시물의 Base64 문장이 디코딩되어 보인다', async () => {
   await expect(dbl).toHaveAttribute('data-b64d-decoded', 'https://example.com/nested');
   await expect(dbl).toHaveAttribute('data-b64d-depth', '2');
 
+  // 제목: 짧은 Base64와 패딩(=)을 뗀 11자, 작품 코드는 그대로
+  const title = page.locator('#post-article header h1');
+  await expect(title.locator('.b64d')).toHaveCount(2);
+  await expect(title.locator('.b64d').nth(0)).toHaveAttribute('data-b64d-decoded', 'C');
+  await expect(title.locator('.b64d').nth(1)).toHaveAttribute('data-b64d-decoded', 'RedgectX');
+  await expect(title).toContainText('RJ071591');
+
   // 확장 CSS(content.css)가 주입돼 강조선(inset box-shadow)이 그려진다
   await expect(ko).not.toHaveCSS('box-shadow', 'none');
 

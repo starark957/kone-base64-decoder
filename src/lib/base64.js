@@ -12,7 +12,7 @@
   /**
    * 영역별 기준. 본문·제목 모두 4자부터 본다. 16자 미만의 짧은 덩어리는 더 엄격하게 본다(isCandidate, tryDecode):
    * - 패딩(=)이 있으면: 정규형이고 결과에 글자나 숫자가 있을 때
-   * - 패딩이 없으면: 원래 패딩이 필요 없는 8·12자만, 결과가 자연스러운 글(looksNatural)일 때
+   * - 패딩이 없으면: 8자 이상(패딩을 뗀 10·11·14·15자 포함)이고, 정규형이며, 결과가 자연스러운 글(looksNatural)일 때
    * 제목은 결과를 한 줄로 만든다(tidy).
    * 설정에서 짧은 덩어리를 끄면 `{ ...AREA.body, allowShort: false }`처럼 넘겨 16자 이상만 본다.
    */
@@ -26,8 +26,12 @@
   const MAX_TOKEN_LENGTH = 100000;
   /** 이 길이 미만은 "짧은 덩어리": 추가 검사를 받는다. */
   const PADDING_FREE_LENGTH = 16;
-  /** 패딩 없이도 받는 짧은 덩어리 길이 (6·9바이트라 원래 패딩이 붙지 않는 길이) */
-  const BARE_SHORT_LENGTHS = [8, 12];
+  /**
+   * 패딩 없는 짧은 덩어리의 최소 길이. 8·12자는 원래 패딩이 붙지 않는 길이이고,
+   * 10·11·14·15자는 패딩(=)을 떼어 낸 것이다(`UmVkZ2VjdFg=` → `UmVkZ2VjdFg`).
+   * 그보다 짧으면 우연히 맞는 낱말이 많아 받지 않는다.
+   */
+  const BARE_SHORT_MIN_LENGTH = 8;
 
   const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
   /** 글자나 숫자가 하나라도 있는지 (`!`처럼 기호만 나오는 짧은 결과를 거른다) */
@@ -74,8 +78,13 @@
   /** 가나(U+3040–30FF)와 한자(U+4E00–9FFF), 끝에 문장부호 하나 */
   const JAPANESE_TEXT = /^[\u{3040}-\u{30ff}\u{4e00}-\u{9fff}]+[\u{3002}\u{ff01}\u{ff1f}!?]?$/u;
   const HAN = /[\u{4e00}-\u{9fff}]/u;
-  /** 영어 단어 모양: Word, word, WORD (뒤에 숫자·문장부호 하나 허용) */
-  const LATIN_WORD = /^(?:[A-Z][a-z]+|[a-z]+|[A-Z]+)[0-9]*[.,!?]?$/;
+  /**
+   * 영어 단어 모양 (뒤에 숫자·문장부호 하나 허용):
+   * - Word, word, WORD
+   * - 대문자로 이어 붙인 이름: YouTube, iPhone, RedgectX (끝에 대문자 1~2개까지)
+   * `NrWIBn`처럼 대문자가 낱자로 흩어진 모양은 받지 않는다.
+   */
+  const LATIN_WORD = /^(?:[A-Z]+|[A-Z]?[a-z]+(?:[A-Z][a-z]+)*(?:[A-Z]{1,2})?)[0-9]*[.,!?]?$/;
 
   function isLatinWord(word) {
     if (word.length < 2 || !LATIN_WORD.test(word)) return false;
@@ -103,7 +112,7 @@
     const { minLength, shortNeedsPadding = false, allowShort = true } = opts;
     if (token.length < minLength || token.length > MAX_TOKEN_LENGTH) return false;
     if (!allowShort && isShort(token)) return false;
-    if (shortNeedsPadding && isBareShort(token) && !BARE_SHORT_LENGTHS.includes(token.length)) return false;
+    if (shortNeedsPadding && isBareShort(token) && token.length < BARE_SHORT_MIN_LENGTH) return false;
 
     const body = token.replace(/=+$/, '');
     if (body.length % 4 === 1) return false; // 유효한 Base64가 될 수 없는 길이
