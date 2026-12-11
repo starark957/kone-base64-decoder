@@ -37,6 +37,7 @@ Chrome, Edge, 삼성 인터넷(PC) 등 Chromium 계열 브라우저에서 동작
 
 - **브랜치:** git flow 방식. `main`은 배포본, `develop`은 개발 통합 브랜치, 기능은 `feature/*`에서 만들어 `develop`에 `--no-ff`로 병합합니다. 배포 때는 `release/*`, 긴급 수정은 `hotfix/*`.
 - **테스트:** Node.js 20 이상에서 `npm test` (`node --test`).
+  - **E2E 스모크:** `npm run test:e2e` (Playwright). 저장소를 확장으로 로드한 헤드 모드 Chromium에서 팝업과 게시물 디코딩을 확인합니다. 외부 사이트에는 접속하지 않습니다. 브라우저는 `npx playwright install chromium`, 화면이 없는 Linux에서는 `xvfb-run -a npm run test:e2e`.
 - **화면 확인:** 저장소 폴더에서 `python -m http.server 5173`을 실행하고 `http://localhost:5173/tests/fixtures/` 아래 페이지를 엽니다. 확장 없이 코네 구조를 본뜬 페이지에서 콘텐츠 스크립트를 돌려 볼 수 있습니다(가짜 chrome API 사용).
   - `kone-post.html`: 게시물
   - `kone-list.html`: 글 목록

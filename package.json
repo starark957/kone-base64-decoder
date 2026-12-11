@@ -10,9 +10,13 @@
   },
   "scripts": {
     "test": "node --test tests/",
-    "pack": "node scripts/pack.js"
+    "pack": "node scripts/pack.js",
+    "test:e2e": "playwright test"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
   }
 }
