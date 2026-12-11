@@ -97,6 +97,14 @@ test('게시물의 Base64 문장이 디코딩되어 보인다', async () => {
   await expect(title.locator('.b64d').nth(1)).toHaveAttribute('data-b64d-decoded', 'RedgectX');
   await expect(title).toContainText('RJ071591');
 
+  // 패딩을 뗀 짧은 작가 이름은 풀고, Base64가 아닌 이름은 그대로
+  const names = page.locator('#p-names .b64d');
+  await expect(names).toHaveCount(3);
+  await expect(names.nth(0)).toHaveAttribute('data-b64d-decoded', 'MOMO');
+  await expect(names.nth(1)).toHaveAttribute('data-b64d-decoded', 'Vast3D');
+  await expect(names.nth(2)).toHaveAttribute('data-b64d-decoded', 'CANずめ');
+  await expect(page.locator('#p-names')).toContainText('Blendy, Kaotaro12');
+
   // 확장 CSS(content.css)가 주입돼 강조선(inset box-shadow)이 그려진다
   await expect(ko).not.toHaveCSS('box-shadow', 'none');
 

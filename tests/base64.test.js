@@ -114,6 +114,23 @@ test.describe('바꿔야 하는 문자열', () => {
     assert.equal(only('aVBob25l', AREA.title).text, 'iPhone');
   });
 
+  // 코네 실제 게시물 "돋거 왕창 모음"(작가 이름 목록)에서 가져온 것
+  const REAL_NAMES = {
+    Wmhhbw: 'Zhao', TU9NTw: 'MOMO', TE1TSw: 'LMSK', // 패딩을 뗀 6자
+    bmFqYXI: 'najar', bmVOZUc: 'neNeG', // 패딩을 뗀 7자
+    MHptYW5u: '0zmann', VmFzdDNE: 'Vast3D', VGlyX0Fs: 'Tir_Al', // 8자: 숫자·밑줄이 낀 이름
+    M0Rlc3NqaXQ: '3Dessjit', VGluam9nbzNE: 'Tinjogo3D', ZGFya0JsZWVk: 'darkBleed', Q0FO44Ga44KB: 'CANずめ',
+  };
+
+  test('코네 실제 작가 이름: 패딩을 뗀 6·7자, 숫자·밑줄, 영어+일본어', () => {
+    for (const [token, text] of Object.entries(REAL_NAMES)) {
+      assert.equal(enc(text).replace(/=+$/, ''), token);
+      assert.equal(only(`${token} 후타`).text, text, token);
+      assert.equal(only(token, AREA.title).text, text, token);
+    }
+    assert.equal(only('a29uZQ 입니다').text, 'kone'); // kone에서 패딩을 뗀 6자
+  });
+
   test('제목 속 16자 이상은 패딩 없이도', () => {
     const token = enc('제목 속 긴 문장').replace(/=+$/, '');
     assert.ok(token.length >= 16);
@@ -132,9 +149,35 @@ test.describe('그대로 둬야 하는 문자열', () => {
 
   test('긴 영단어', () => none('internationalization'));
   test('SHA-256 Hex 해시', () => none('9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'));
-  test('패딩 없는 짧은 덩어리: 8자 미만이면 그대로', () => {
-    none('a29uZQ 입니다'); // kone에서 패딩을 뗀 6자
-    none('a29uZQ', AREA.title);
+  test('패딩 없는 짧은 덩어리: 6자 미만이면 그대로', () => {
+    none('SEFM 모음'); // HAL (4자)
+    none('a29u', AREA.title); // kon (4자)
+  });
+  test('코네 실제 작가 이름 중 Base64가 아닌 것은 그대로', () => {
+    for (const s of [
+      'AidenHet', 'Amplected', 'Ass Depik', 'Blendy', 'BlobCG', 'bubukuin', 'Buckethead Ero', 'Cameel', 'ceo neet',
+      'chaosheartt', 'chekibrek', 'Dakkokujiro', 'Dominica9', 'DragonBreath', 'Floraxis', 'Henkawa', 'Juanpi',
+      'Kaotaro12', 'Kiramekuhoshi', 'Maiden Masher', 'MujitaX', 'MusiiX', 'Nyakumi', 'Pantsushi', 'QuencyyArt',
+      'Reinamation', 'sandtiage', 'SeventyFive', 'Shaggy SUSU', 'Shiina Ecchigawa', 'StarryMomoko', 'Suoiresnu',
+      'Totonito', 'Totoyuri', 'TwiistedLewds',
+    ]) {
+      none(s);
+      none(s, AREA.title);
+    }
+  });
+  test('패딩 없는 6~8자: 결과가 이름 같지 않으면 그대로', () => {
+    for (const s of [
+      'OU51UDA', // 9NuP0: 숫자 덩어리 둘
+      'WmkwQzg', // Zi0C8
+      'UkkyMQ', // RI21: 숫자가 글자만큼
+      'cmUwMlhM', // re02XL: 숫자 뒤에 글자 둘
+      'U29MRQ', // SoLE: 끝에 대문자 둘
+      'eUNEMQ', // yCD1
+      'DQl0T2E', // \r\ttOa: 앞에 공백 문자
+    ]) {
+      none(`글 ${s} 끝`);
+      none(s, AREA.title);
+    }
   });
   test('패딩 없는 10~15자 코드·낱말은 그대로', () => {
     for (const s of [

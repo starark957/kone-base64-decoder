@@ -28,10 +28,10 @@
   const PADDING_FREE_LENGTH = 16;
   /**
    * 패딩 없는 짧은 덩어리의 최소 길이. 8·12자는 원래 패딩이 붙지 않는 길이이고,
-   * 10·11·14·15자는 패딩(=)을 떼어 낸 것이다(`UmVkZ2VjdFg=` → `UmVkZ2VjdFg`).
-   * 그보다 짧으면 우연히 맞는 낱말이 많아 받지 않는다.
+   * 6·7·10·11·14·15자는 패딩(=)을 떼어 낸 것이다(`Wmhhbw==` → `Wmhhbw`, `UmVkZ2VjdFg=` → `UmVkZ2VjdFg`).
+   * 4자(3바이트)는 우연히 맞는 낱말이 많아 받지 않는다.
    */
-  const BARE_SHORT_MIN_LENGTH = 8;
+  const BARE_SHORT_MIN_LENGTH = 6;
 
   const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
   /** 글자나 숫자가 하나라도 있는지 (`!`처럼 기호만 나오는 짧은 결과를 거른다) */
@@ -79,32 +79,81 @@
   const JAPANESE_TEXT = /^[\u{3040}-\u{30ff}\u{4e00}-\u{9fff}]+[\u{3002}\u{ff01}\u{ff1f}!?]?$/u;
   const HAN = /[\u{4e00}-\u{9fff}]/u;
   /**
-   * 영어 단어 모양 (뒤에 숫자·문장부호 하나 허용):
+   * 라틴 글자 덩어리 (숫자·밑줄 사이의 글자만):
    * - Word, word, WORD
-   * - 대문자로 이어 붙인 이름: YouTube, iPhone, RedgectX (끝에 대문자 1~2개까지)
-   * `NrWIBn`처럼 대문자가 낱자로 흩어진 모양은 받지 않는다.
+   * - 대문자로 이어 붙인 이름: YouTube, iPhone, darkBleed, RedgectX (끝에 대문자 하나까지)
+   * `NrWIBn`, `SoLE`처럼 대문자가 낱자로 흩어지거나 끝에 몰린 모양은 받지 않는다.
    */
-  const LATIN_WORD = /^(?:[A-Z]+|[A-Z]?[a-z]+(?:[A-Z][a-z]+)*(?:[A-Z]{1,2})?)[0-9]*[.,!?]?$/;
+  const LATIN_RUN = /^(?:[A-Z]+|[A-Z]?[a-z]+(?:[A-Z][a-z]+)*[A-Z]?)$/;
+  /** 영숫자 낱말. 밑줄은 영숫자 사이에 하나씩만 (Tir_Al) */
+  const ALNUM_WORD = /^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$/;
+  /** 가나와 한자 덩어리 */
+  const JAPANESE_RUN = /[\u{3040}-\u{30ff}\u{4e00}-\u{9fff}]+/u;
 
+  /** 대문자 경계로 나눈 조각마다 모음이 있고 자음이 4개 이상 이어지지 않는지. 대문자뿐이면 약어로 본다. */
+  function isLatinRun(run) {
+    if (!LATIN_RUN.test(run)) return false;
+    if (run === run.toUpperCase()) return true; // 약어·대문자 이름 (ROIROIMMD, LMSK)
+    return run
+      .split(/(?=[A-Z])/)
+      .every((seg) => seg.length === 1 || (/[aeiou]/i.test(seg) && !/[^aeiouy]{4}/i.test(seg)));
+  }
+
+  /**
+   * 영어 낱말 모양 (숫자·밑줄 포함): Hello, MOMO22, Vast3D, 3Dessjit, 0zmann, Tir_Al.
+   * - 글자 덩어리는 모두 isLatinRun을 통과하고, 2자 이상인 덩어리가 하나는 있어야 한다.
+   * - 한 글자 덩어리는 숫자 바로 뒤의 대문자만 받는다(3D).
+   * - 숫자 덩어리는 하나까지, 숫자는 글자보다 적어야 한다(`9NuP0`, `Zi0C8`, `RI21`은 받지 않음).
+   * - 숫자가 글자 사이에 끼면 뒤는 대문자 한 글자만(Vast3D, Tinjogo3D. `re02XL`은 받지 않음).
+   */
   function isLatinWord(word) {
-    if (word.length < 2 || !LATIN_WORD.test(word)) return false;
-    const letters = word.replace(/[^A-Za-z]/g, '');
-    if (letters === letters.toUpperCase()) return true; // 약어·대문자 이름 (ROIROIMMD, MOMO22)
-    return /[aeiou]/i.test(letters) && !/[^aeiouy]{4}/i.test(letters); // 모음이 있고 자음이 4개 이상 이어지지 않음
+    if (!ALNUM_WORD.test(word)) return false;
+    const runs = [...word.matchAll(/[A-Za-z]+/g)];
+    const letters = runs.reduce((n, r) => n + r[0].length, 0);
+    const digitRuns = word.match(/[0-9]+/g) || [];
+    const digits = digitRuns.join('').length;
+    if (letters < 2 || digits >= letters || digitRuns.length > 1) return false;
+    const middle = word.match(/[A-Za-z][0-9]+([A-Za-z]+)/);
+    if (middle && !/^[A-Z]$/.test(middle[1])) return false;
+    if (!runs.some((r) => r[0].length >= 2)) return false;
+    return runs.every((r) =>
+      r[0].length === 1 ? /[A-Z]/.test(r[0]) && /[0-9]/.test(word[r.index - 1] || '') : isLatinRun(r[0]),
+    );
+  }
+
+  /** 흔히 쓰는 한자만 든 가나·한자 덩어리인지 */
+  function isCommonJapanese(run) {
+    return [...run].every((c) => !HAN.test(c) || common().kanji.has(c));
+  }
+
+  /**
+   * 띄어쓰기로 나눈 낱말 하나 (끝 문장부호 하나 허용). 영어 낱말이거나,
+   * 영어 낱말과 가나·한자 덩어리를 한 번 이어 붙인 것(CANずめ, ずめCAN)까지 받는다.
+   */
+  function isNaturalWord(word) {
+    const w = word.replace(/[.,!?]$/, '');
+    const m = w.match(JAPANESE_RUN);
+    if (!m) return isLatinWord(w);
+    const before = w.slice(0, m.index);
+    const after = w.slice(m.index + m[0].length);
+    if (before && after) return false;
+    const latin = before || after;
+    return latin !== '' && isLatinWord(latin) && isCommonJapanese(m[0]);
   }
 
   /**
    * 패딩 없는 짧은 덩어리의 결과가 자연스러운 글인지. 우연히 Base64 모양이 된 ID·코드는
-   * 풀어도 깨진 글자 조합이 나오므로, 한 가지 문자 체계의 흔한 글자로만 된 결과만 받는다.
+   * 풀어도 깨진 글자 조합이 나오므로, 흔한 글자로 된 낱말 모양의 결과만 받는다.
    * - 한글: 흔히 쓰는 음절로만 된 낱말 (안녕, 번역본)
    * - 일본어·한자: 가나와 흔히 쓰는 한자 (ヒカリ, 古い, 東京)
-   * - 영어: 단어 모양의 낱말 (Hello!, Osanai, ROIROIMMD)
+   * - 영어: 낱말 모양 (Hello!, Osanai, ROIROIMMD, Vast3D, Tir_Al), 일본어를 붙인 이름 (CANずめ)
    */
   function looksNatural(text) {
+    if (/^\s|[\t\r]/.test(text)) return false; // 앞 공백·탭·CR (끝 줄바꿈은 echo | base64라 받는다)
     const t = text.trim();
     if (HANGUL_TEXT.test(t)) return [...t].every((c) => !/[가-힣]/.test(c) || common().hangul.has(c));
-    if (JAPANESE_TEXT.test(t)) return [...t].every((c) => !HAN.test(c) || common().kanji.has(c));
-    return t.split(' ').every(isLatinWord);
+    if (JAPANESE_TEXT.test(t)) return isCommonJapanese(t);
+    return t.split(' ').every(isNaturalWord);
   }
 
   /** 디코딩 전 1차 필터: 길이, 패딩, 문자 종류. */
