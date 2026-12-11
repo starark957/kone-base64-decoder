@@ -1,6 +1,6 @@
 {
   "name": "kone-base64-decoder",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "코네(kone.gg) 전용 Base64 자동 디코딩 확장 프로그램",
   "license": "MIT",
@@ -10,9 +10,13 @@
   },
   "scripts": {
     "test": "node --test tests/",
-    "pack": "node scripts/pack.js"
+    "pack": "node scripts/pack.js",
+    "test:e2e": "playwright test"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
   }
 }

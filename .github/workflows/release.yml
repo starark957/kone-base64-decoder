@@ -1,0 +1,122 @@
+# main 반영 시 배포용 zip을 만들고 GitHub Release "초안"을 만들거나 갱신한다.
+# 게시(태그 생성)는 하지 않는다. 사용자가 GitHub 화면에서 초안을 게시할 때 태그가 생긴다.
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # npm 의존성을 실행하는 작업은 이것뿐이며 읽기 권한만 가진다.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
+
+      - name: 단위 테스트
+        run: npm test
+
+      - name: Playwright Chromium 설치
+        run: npx playwright install --with-deps chromium
+
+      - name: E2E 스모크 테스트
+        run: xvfb-run -a npm run test:e2e
+
+      - name: 패키징
+        run: npm run pack
+
+      - name: zip 올리기
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: extension-zip
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  draft-release:
+    # checkout·npm 없이 zip만 받아 gh로 초안 Release를 다룬다.
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: zip 받기
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extension-zip
+          path: dist
+
+      - name: 초안 Release 만들기·갱신
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          zips=(dist/kone-base64-decoder-*.zip)
+          if [ "${#zips[@]}" -ne 1 ]; then
+            echo "::error::zip이 정확히 1개여야 합니다: ${zips[*]:-없음}"
+            exit 1
+          fi
+          ZIP="${zips[0]}"
+          VERSION="$(basename "$ZIP" .zip)"
+          VERSION="${VERSION#kone-base64-decoder-}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::zip 이름에서 버전을 읽지 못했습니다: $ZIP"
+            exit 1
+          fi
+          TAG="v$VERSION"
+          SHA256="$(sha256sum "$ZIP" | cut -d' ' -f1)"
+
+          {
+            echo "## $TAG"
+            echo ""
+            echo "- 커밋: \`$GITHUB_SHA\`"
+            echo "- zip: \`$(basename "$ZIP")\`"
+            echo "- SHA256: \`$SHA256\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          NOTES="$(mktemp)"
+          cat > "$NOTES" <<EOF
+          - 커밋: $GITHUB_SHA
+          - $(basename "$ZIP") SHA256: \`$SHA256\`
+          EOF
+
+          # 같은 태그의 Release 상태: 초안 목록은 쓰기 권한 토큰으로만 보인다.
+          STATES="$(gh api "repos/$GH_REPO/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"$TAG\") | if .draft then \"draft\" else \"published\" end")"
+
+          if grep -qx published <<<"$STATES"; then
+            echo "::notice::$TAG Release가 이미 게시돼 있어 아무것도 하지 않습니다(버전을 올리지 않은 main 반영)."
+            echo "- $TAG 는 이미 게시돼 있어 변경 없음" >> "$GITHUB_STEP_SUMMARY"
+          elif grep -qx draft <<<"$STATES"; then
+            gh release upload "$TAG" "$ZIP" --clobber
+            gh release edit "$TAG" --target "$GITHUB_SHA" --notes-file "$NOTES"
+            echo "::notice::$TAG 초안의 zip과 대상 커밋을 갱신했습니다."
+            echo "- $TAG 초안 갱신" >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh release create "$TAG" "$ZIP" --draft --target "$GITHUB_SHA" \
+              --title "$VERSION" --notes-file "$NOTES"
+            echo "::notice::$TAG 초안을 만들었습니다. 게시는 GitHub 화면에서 하세요."
+            echo "- $TAG 초안 생성" >> "$GITHUB_STEP_SUMMARY"
+          fi
