@@ -214,3 +214,37 @@ test.describe('부분 함수', () => {
     assert.equal(isHttpUrl(m.text), false);
   });
 });
+
+test.describe('16~23자 덩어리의 깨진 글자 결과 (isNoisy)', () => {
+  const none = (text, opts) => assert.deepEqual(findMatches(text, opts), []);
+
+  test('무작위 영숫자가 우연히 UTF-8이 된 결과는 그대로', () => {
+    for (const s of [
+      'RV5bQlnEv9Sfe2FV', // E^[BYĿԟ{aU: 라틴 확장·키릴
+      'TCBOQ2400pc9DTV1', // 가운데 CR
+      'cm3VuCnYgAozW0hP', // 아르메니아·아랍 서식 문자
+      'bUZvS1ErzIdtQzYw', // 결합 부호
+      'VitrRSRcX1DRpDTthLNd', // 20자: 키릴과 잘 안 쓰는 한글 음절(턳)
+      'KlNzOVw0Q3h3Ykl7', // *Ss9\4CxwbI{: 보통 글에 없는 기호
+      'YHRSRG9hN2zPpSRJ', // 백틱
+      'V05FK+OXulxNKCNJ', // 확장 한자 A(㗺)
+    ]) {
+      none(`글 ${s} 끝`);
+      none(s, AREA.title);
+    }
+  });
+
+  test('정상 글은 계속 푼다: 한자(GB2312에만 있는 凳), 이모지, 라틴-1, 원문자, 물결표', () => {
+    for (const text of ['小木凳子', '😀 이모지', 'café au lait', '①② 링크', '감사해요~']) {
+      const token = enc(text);
+      assert.ok(token.length >= 16 && token.length < 24, `${text}: ${token.length}자`);
+      assert.equal(only(`글 ${token} 끝`).text, text);
+    }
+  });
+
+  test('24자 이상은 검사하지 않는다 (키릴 문장도 푼다)', () => {
+    const token = enc('Привет мир');
+    assert.ok(token.length >= 24);
+    assert.equal(only(token).text, 'Привет мир');
+  });
+});
