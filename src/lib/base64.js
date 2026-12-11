@@ -103,11 +103,14 @@
    * 영어 낱말 모양 (숫자·밑줄 포함): Hello, MOMO22, Vast3D, 3Dessjit, 0zmann, Tir_Al.
    * - 글자 덩어리는 모두 isLatinRun을 통과하고, 2자 이상인 덩어리가 하나는 있어야 한다.
    * - 한 글자 덩어리는 숫자 바로 뒤의 대문자만 받는다(3D).
-   * - 숫자 덩어리는 하나까지, 숫자는 글자보다 적어야 한다(`9NuP0`, `Zi0C8`, `RI21`은 받지 않음).
+   * - 글자 뒤에 숫자만 붙은 모양은 예전(1.0.2)처럼 받는다(june2015, a27627142, MOMO22).
+   * - 그 밖의 모양은 숫자 덩어리 하나까지, 숫자는 글자보다 적어야 한다(`9NuP0`, `Zi0C8`, `85rY`는 받지 않음).
    * - 숫자가 글자 사이에 끼면 뒤는 대문자 한 글자만(Vast3D, Tinjogo3D. `re02XL`은 받지 않음).
    */
+  const LETTERS_THEN_DIGITS = /^(?:[A-Z][a-z]+|[a-z]+|[A-Z]+)[0-9]*$/;
   function isLatinWord(word) {
     if (!ALNUM_WORD.test(word)) return false;
+    if (LETTERS_THEN_DIGITS.test(word)) return word.length >= 2 && isLatinRun(word.replace(/[0-9]+$/, ''));
     const runs = [...word.matchAll(/[A-Za-z]+/g)];
     const letters = runs.reduce((n, r) => n + r[0].length, 0);
     const digitRuns = word.match(/[0-9]+/g) || [];

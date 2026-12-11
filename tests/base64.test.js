@@ -131,6 +131,11 @@ test.describe('바꿔야 하는 문자열', () => {
     assert.equal(only('a29uZQ 입니다').text, 'kone'); // kone에서 패딩을 뗀 6자
   });
 
+  test('글자 뒤에 숫자만 붙은 이름은 숫자가 많아도 (예전처럼)', () => {
+    assert.equal(only('YTI3NjI3MTQy', AREA.title).text, 'a27627142');
+    assert.equal(only('anVuZTIwMTU 작품', AREA.title).text, 'june2015'); // 패딩을 뗀 11자
+  });
+
   test('제목 속 16자 이상은 패딩 없이도', () => {
     const token = enc('제목 속 긴 문장').replace(/=+$/, '');
     assert.ok(token.length >= 16);
@@ -169,7 +174,7 @@ test.describe('그대로 둬야 하는 문자열', () => {
     for (const s of [
       'OU51UDA', // 9NuP0: 숫자 덩어리 둘
       'WmkwQzg', // Zi0C8
-      'UkkyMQ', // RI21: 숫자가 글자만큼
+      'ODVyWQ', // 85rY: 앞 숫자가 글자만큼
       'cmUwMlhM', // re02XL: 숫자 뒤에 글자 둘
       'U29MRQ', // SoLE: 끝에 대문자 둘
       'eUNEMQ', // yCD1
