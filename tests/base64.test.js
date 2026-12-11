@@ -110,6 +110,25 @@ test.describe('바꿔야 하는 문자열', () => {
     assert.equal(m.text, 'RedgectX');
   });
 
+  test('/로 붙은 Base64는 그 조각만 (코네 실제 제목: [후타/UmFkUm9hY2hIRA==])', () => {
+    const text = '[후타/UmFkUm9hY2hIRA==] 틴 타이탄 - 레이븐과 스타파이어';
+    const m = only(text, AREA.title);
+    assert.equal(text.slice(m.start, m.end), 'UmFkUm9hY2hIRA==');
+    assert.equal(m.text, 'RadRoachHD');
+    assert.equal(only('[MMD/UmFkUm9hY2hIRA==]', AREA.title).text, 'RadRoachHD');
+    assert.equal(only(`후타/${enc('안녕하세요')}/번역`).text, '안녕하세요');
+  });
+
+  test('패딩(=) 뒤에 /가 붙어도 (UmFk...==/후타, Qw==/Mg==)', () => {
+    const text = '[UmFkUm9hY2hIRA==/후타]';
+    const m = only(text, AREA.title);
+    assert.equal(text.slice(m.start, m.end), 'UmFkUm9hY2hIRA==');
+    assert.equal(m.text, 'RadRoachHD');
+    const two = 'Qw==/Mg==';
+    const ms = findMatches(two, AREA.title);
+    assert.deepEqual(ms.map((x) => [two.slice(x.start, x.end), x.text]), [['Qw==', 'C'], ['Mg==', '2']]);
+  });
+
   test('대문자로 이어 붙인 영어 이름 (iPhone)', () => {
     assert.equal(only('aVBob25l', AREA.title).text, 'iPhone');
   });
@@ -178,6 +197,18 @@ test.describe('그대로 둬야 하는 문자열', () => {
   test('코네 목록 링크 경로', () => none('/s/somisoft/aiMym-yWvpQkf91CO9Ekeb'));
   test('제어문자가 나오는 디코딩', () => none(enc('\u0001\u0002 제어문자 포함 문장')));
   test('일반 URL', () => none('https://kone.gg/s/somisoft?p=2'));
+  test('주소 경로 속 Base64 모양 조각은 /로 나누지 않는다', () => {
+    for (const s of [
+      'https://example.com/UmFkUm9hY2hIRA==', 'https://example.com/a/UmFkUm9hY2hIRA', 'example.com/UmFkUm9hY2hIRA==',
+      'www.example.com/UmFkUm9hY2hIRA==', 'https://e.com/?q=YWJj==/x',
+    ]) none(s);
+  });
+  test('/로 이은 일반 낱말·수식', () => {
+    for (const s of ['말딸/MMD', '[후원/말딸/MMD]', 'HP=100/200', 'x==/y', 'a=b/c', 'Season12/RJ01235295']) {
+      none(s);
+      none(s, AREA.title);
+    }
+  });
   test('빈 문자열', () => none(''));
 });
 

@@ -6,8 +6,10 @@
   /**
    * 앞뒤가 Base64 문자가 아닌 덩어리. `Qw==`처럼 패딩 앞이 2자뿐인 경우도 잡도록 본체는 2자부터 받고,
    * 패딩을 포함한 전체 길이 기준(영역별 최소 길이)은 isCandidate에서 본다.
+   * 패딩 바로 뒤의 `/`는 구분자로 본다(`UmFk...==/후타`, `Qw==/Mg==`). 뒤쪽 덩어리는 `/`부터 잡히고
+   * findMatches에서 `/`로 나눠 다시 본다.
    */
-  const CANDIDATE = /(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{2,}={0,2}(?![A-Za-z0-9+/=_-])/g;
+  const CANDIDATE = /(?:(?<![A-Za-z0-9+/=_-])|(?<==)(?=\/))[A-Za-z0-9+/_-]{2,}(?:={1,2}(?=\/)|={0,2}(?![A-Za-z0-9+/=_-]))/g;
 
   /**
    * 영역별 기준. 본문·제목 모두 4자부터 본다. 16자 미만의 짧은 덩어리는 더 엄격하게 본다(isCandidate, tryDecode):
@@ -188,16 +190,40 @@
   function findMatches(text, opts = AREA.body) {
     const out = [];
     if (!text || text.length < opts.minLength) return out;
+    const push = (start, original, decoded) =>
+      out.push({ start, end: start + original.length, original, text: tidy(decoded.text, opts), depth: decoded.depth });
     CANDIDATE.lastIndex = 0;
     let m;
     while ((m = CANDIDATE.exec(text)) !== null) {
       const original = m[0];
       const decoded = decodeDeep(original, opts);
       if (decoded) {
-        out.push({ start: m.index, end: m.index + original.length, original, text: tidy(decoded.text, opts), depth: decoded.depth });
+        push(m.index, original, decoded);
+        continue;
+      }
+      // `/`는 Base64 글자이기도 해서 `후타/UmFk...==`처럼 구분자로 붙으면 한 덩어리로 잡힌다.
+      // 통째로 풀리지 않을 때만 `/`로 나눠 조각마다 다시 본다. 주소의 경로는 나누지 않는다.
+      if (original.includes('/') && !inUrl(text, m.index)) {
+        let start = m.index;
+        for (const part of original.split('/')) {
+          const d = part ? decodeDeep(part, opts) : null;
+          if (d) push(start, part, d);
+          start += part.length + 1;
+        }
       }
     }
     return out;
+  }
+
+  /**
+   * text의 index 위치에서 시작하는 덩어리가 주소의 일부인지:
+   * 바로 앞이 `.`·`:`이거나(`example.com/...`, `https://...`), 같은 낱말 안에 `://`·`www.`가 있을 때.
+   */
+  function inUrl(text, index) {
+    const before = text.slice(0, index);
+    if (/[.:]$/.test(before)) return true;
+    const word = before.slice(before.search(/\S*$/));
+    return /:\/\/|(?:^|[^A-Za-z0-9])www\./i.test(word);
   }
 
   /** 링크로 만들어도 되는 http·https URL인지. */
