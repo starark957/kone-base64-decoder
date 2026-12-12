@@ -53,7 +53,7 @@
   }
 
   /**
-   * 흔히 쓰는 한글(KS X 1001 완성형 2350자)과 한자(JIS X 0208 6355자) 집합.
+   * 흔히 쓰는 한글(KS X 1001 완성형 2350자)과 한자(JIS X 0208 6355자, GB2312 6763자) 집합.
    * 옛 인코딩 표를 디코딩해 만들고, 처음 필요할 때 한 번만 만든다. 만들 수 없는 환경이면 빈 집합.
    */
   let commonChars = null;
@@ -72,6 +72,8 @@
     commonChars = {
       hangul: table('euc-kr', range(0xb0, 0xc8), range(0xa1, 0xfe)),
       kanji: table('shift_jis', [...range(0x88, 0x9f), ...range(0xe0, 0xea)], range(0x40, 0xfc).filter((b) => b !== 0x7f)),
+      /** 중국어 간체 한자(GB2312 6763자). 깨진 글자 검사(isNoisy)에서만 kanji와 함께 쓴다. */
+      hanzi: table('gbk', range(0xb0, 0xf7), range(0xa1, 0xfe)),
     };
     return commonChars;
   }
@@ -178,12 +180,46 @@
   }
 
   /**
+   * 이 길이 미만의 덩어리는 결과에 깨진 글자가 섞였는지 본다(isNoisy). 무작위 영숫자가 우연히 UTF-8로 맞아떨어지는 건
+   * 거의 다 16~23자이고(무작위 16자의 약 0.01%), 24자 이상은 그럴 확률이 사실상 없다.
+   */
+  const NOISE_CHECK_MAX_LENGTH = 24;
+  /**
+   * 코네 글에 거의 나오지 않는 글자. 우연히 UTF-8이 된 무작위 바이트에서 주로 나온다.
+   * C1 제어문자, 라틴 확장·IPA·결합 부호(U+0100–036F), 키릴·아르메니아·히브리·아랍 등(U+0400–1FFF, 한글 자모 포함),
+   * 글라골·콥트·조지아 등(U+2C00–2DFF), 한자 부수(U+2E80–2FDF), 확장 한자 A(U+3400–4DBF)·B 이후(U+20000~),
+   * 이(Yi) 문자 등(U+A000–ABFF), 한글 자모 확장 B(U+D7B0–D7FF), 호환 한자(U+F900–FAFF), 이모지 앞의 보조 평면 문자,
+   * 사용자 정의·미할당 문자, 서식 문자(ZWJ 제외), 보통 글에 쓰지 않는 기호 `` ` { } | \ `` (`~`·`^`는 한국어 글에 흔해서 받는다).
+   */
+  const RARE_CHAR =
+    /[\u0080-\u009FĀ-ͯЀ-῿Ⰰ-ⷿ⺀-⿟㐀-䶿ꀀ-꯿ힰ-퟿豈-﫿\u{10000}-\u{1EFFF}\u{20000}-\u{10FFFF}\p{Co}\p{Cn}`{}|\\]|(?!‍)\p{Cf}/u;
+
+  /**
+   * 결과에 깨진 글자가 섞였는지: 앞 공백, 탭·CR, 드문 글자(RARE_CHAR), 잘 안 쓰는 한글 음절,
+   * 일본(JIS X 0208)·중국(GB2312) 어느 쪽에도 없는 한자(小木凳子의 凳은 GB2312에만 있다).
+   * 그리스 문자(HΔL)와 라틴-1 글자(é)는 받는다.
+   */
+  function isNoisy(text) {
+    const t = text.trimEnd();
+    if (/^\s|[\t\r]/.test(t)) return true;
+    const { hangul, kanji, hanzi } = common();
+    const checkHan = kanji.size > 0 && hanzi.size > 0; // 표를 못 만든 환경에서는 한글·한자 검사를 건너뛴다
+    for (const c of t) {
+      if (RARE_CHAR.test(c)) return true;
+      if (hangul.size > 0 && /[가-힣]/.test(c) && !hangul.has(c)) return true;
+      if (checkHan && HAN.test(c) && !kanji.has(c) && !hanzi.has(c)) return true;
+    }
+    return false;
+  }
+
+  /**
    * 한 단계 디코딩. 정상적인 UTF-8 텍스트가 아니면 null.
    * 짧은 덩어리는 더 엄격하게 본다:
    * - 정규형: 풀린 바이트를 다시 Base64로 만들었을 때 똑같아야 한다. 실제 인코더는 `!`를 항상
    *   `IQ==`로 만들므로, 우연히 Base64 모양이 된 `Ia==` 같은 글자는 여기서 걸러진다.
    * - 의미 있는 결과: 글자나 숫자가 하나는 있어야 한다.
    * - 패딩이 없으면 결과가 자연스러운 글이어야 한다(looksNatural).
+   * 24자 미만이면 결과에 깨진 글자가 없어야 한다(isNoisy).
    */
   function tryDecode(token) {
     let s = token.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
@@ -203,6 +239,7 @@
     if (text.trim() === '' || CONTROL_CHARS.test(text)) return null;
     if (short && !MEANINGFUL.test(text)) return null;
     if (isBareShort(token) && !looksNatural(text)) return null;
+    if (token.length < NOISE_CHECK_MAX_LENGTH && isNoisy(text)) return null;
     return text;
   }
 
