@@ -40,7 +40,12 @@ Chrome, Edge, 삼성 인터넷(PC) 등 Chromium 계열 브라우저에서 동작
   - 배포는 `release/<x.y.z>` → `main` PR, 긴급 수정은 `main`에서 `hotfix/<x.y.z>` → `main` PR입니다. `main`에 병합한 뒤에는 `main` → `develop` 역병합 PR을 엽니다.
   - `main`·`develop`에는 직접 push할 수 없고, PR에 승인 1개와 CI 검사 `test` 통과가 있어야 병합됩니다. 승인 뒤 새 커밋을 push하면 다시 승인받아야 합니다. 병합은 병합 커밋(merge commit)으로 합니다.
 - **CI:** PR마다 GitHub Actions(`.github/workflows/ci.yml`)가 단위 테스트, E2E 스모크, 패키징을 실행합니다. 작업 이름 `test`는 필수 검사 이름이라 바꾸지 않습니다.
-- **배포:** `main`에 반영되면 Actions(`.github/workflows/release.yml`)가 테스트 뒤 zip을 만들어 그 실행의 artifact `kone-base64-decoder-<버전>`(90일 보관)으로 올리고, GitHub Release 초안 `v<버전>`을 만듭니다. Release에는 zip을 붙이지 않습니다(불변 릴리스라 게시 뒤 첨부 파일을 뺄 수 없음). 스토어에 올릴 zip은 artifact에서 받습니다. 초안을 게시할 때 태그가 생깁니다.
+- **배포:** `main`에 반영되면 Actions(`.github/workflows/release.yml`)가 테스트 뒤 zip을 만들어 그 실행의 artifact `kone-base64-decoder-<버전>`(90일 보관)으로 올리고, GitHub Release 초안 `v<버전>`을 만듭니다. Release에는 zip을 붙이지 않습니다(불변 릴리스라 게시 뒤 첨부 파일을 뺄 수 없음). 초안을 게시할 때 태그가 생깁니다.
+- **스토어 자동 배포:** Release를 게시하면 Actions(`.github/workflows/store.yml`)가 그 태그로 다시 빌드·테스트한 zip을 Chrome 웹 스토어에 올리고 심사에 제출합니다. 승인되면 스토어가 자동으로 공개합니다.
+  - 인증은 GitHub OIDC → Google Workload Identity Federation → 서비스 계정 가장으로 합니다. 저장소 secret이나 서비스 계정 키는 쓰지 않습니다.
+  - Google 쪽 provider는 이 저장소(repository_id `1473202849`)의 `release` 이벤트에서 도는 `store.yml@refs/tags/v*` 실행만 받습니다. 태그는 저장소 소유자만 만들 수 있으므로 Release 게시가 곧 배포 승인입니다.
+  - 같은 버전은 스토어에 다시 올릴 수 없으니, 게시 전에 `manifest.json`·`package.json` 버전을 올렸는지 확인합니다.
+  - 처음 한 번 하는 Google Cloud·개발자 대시보드 설정은 [docs/store-cd-setup.md](docs/store-cd-setup.md)에 있습니다.
 - **테스트:** Node.js 20 이상에서 `npm test` (`node --test`).
   - **E2E 스모크:** `npm run test:e2e` (Playwright). 저장소를 확장으로 로드한 헤드 모드 Chromium에서 팝업과 게시물 디코딩을 확인합니다. 외부 사이트에는 접속하지 않습니다. 브라우저는 `npx playwright install chromium`, 화면이 없는 Linux에서는 `xvfb-run -a npm run test:e2e`.
 - **화면 확인:** 저장소 폴더에서 `python -m http.server 5173`을 실행하고 `http://localhost:5173/tests/fixtures/` 아래 페이지를 엽니다. 확장 없이 코네 구조를 본뜬 페이지에서 콘텐츠 스크립트를 돌려 볼 수 있습니다(가짜 chrome API 사용).

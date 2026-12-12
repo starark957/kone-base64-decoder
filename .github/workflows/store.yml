@@ -1,0 +1,215 @@
+# GitHub Release를 게시하면, 그 태그로 다시 빌드·테스트한 zip을 Chrome 웹 스토어에 올리고 심사에 제출한다.
+# 심사에 통과하면 스토어가 자동으로 공개한다.
+#
+# 인증: GitHub OIDC 토큰 → Google Workload Identity Federation → 서비스 계정 가장(impersonation).
+# 저장소 secret이나 오래 쓰는 키를 두지 않는다. 아래 값들은 비밀이 아니다.
+# Google 쪽 풀(provider)은 이 저장소(repository_id)의 release 이벤트에서 도는
+# store.yml@refs/tags/v* 실행만 받아들이도록 조건을 걸어 둔다(README의 "스토어 자동 배포" 참고).
+name: store
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+concurrency:
+  group: store
+  cancel-in-progress: false
+
+env:
+  EXTENSION_ID: mokhlgnoagmdbodhondofohijipocooe
+  PUBLISHER_ID: f16d2545-a329-4a98-8e54-8c5f88723cc5
+  GCP_PROJECT_NUMBER: "941904729537"
+  WIF_POOL: github
+  WIF_PROVIDER: kone-base64-decoder
+  SERVICE_ACCOUNT: cws-publisher@chrome-ext-cd.iam.gserviceaccount.com
+
+jobs:
+  build:
+    # npm 의존성을 실행하는 작업은 이것뿐이며 읽기 권한만 가진다(OIDC 토큰 없음).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.zip.outputs.version }}
+      sha256: ${{ steps.zip.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
+
+      - name: 단위 테스트
+        run: npm test
+
+      - name: Playwright Chromium 설치
+        run: npx playwright install --with-deps chromium
+
+      - name: E2E 스모크 테스트
+        run: xvfb-run -a npm run test:e2e
+
+      - name: 패키징
+        run: npm run pack
+
+      - name: zip 이름·해시 읽기, 태그와 버전 대조
+        id: zip
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          zips=(dist/kone-base64-decoder-*.zip)
+          if [ "${#zips[@]}" -ne 1 ]; then
+            echo "::error::zip이 정확히 1개여야 합니다: ${zips[*]:-없음}"
+            exit 1
+          fi
+          ZIP="${zips[0]}"
+          VERSION="$(basename "$ZIP" .zip)"
+          VERSION="${VERSION#kone-base64-decoder-}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::zip 이름에서 버전을 읽지 못했습니다: $ZIP"
+            exit 1
+          fi
+          if [ "$GITHUB_REF" != "refs/tags/v$VERSION" ]; then
+            echo "::error::태그($GITHUB_REF)와 확장 버전($VERSION)이 다릅니다."
+            exit 1
+          fi
+          SHA256="$(sha256sum "$ZIP" | cut -d' ' -f1)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+
+      - name: zip 올리기(artifact)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-zip
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 90
+
+  publish:
+    # checkout·npm 없이 zip만 받아 curl로 스토어 API를 부른다. OIDC 토큰은 이 작업만 받는다.
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      id-token: write
+    steps:
+      - name: zip 받기
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: store-zip
+          path: dist
+
+      - name: Chrome 웹 스토어에 올리고 심사 제출
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+
+          for v in PUBLISHER_ID GCP_PROJECT_NUMBER SERVICE_ACCOUNT; do
+            if [[ "${!v}" == __*__ ]]; then
+              echo "::error::store.yml의 $v 값이 아직 채워지지 않았습니다."
+              exit 1
+            fi
+          done
+
+          ZIP="dist/kone-base64-decoder-$VERSION.zip"
+          if [ ! -f "$ZIP" ] || [ "$(sha256sum "$ZIP" | cut -d' ' -f1)" != "$SHA256" ]; then
+            echo "::error::받은 zip이 build 작업에서 만든 것과 다릅니다."
+            exit 1
+          fi
+
+          API=https://chromewebstore.googleapis.com
+          ITEM="publishers/$PUBLISHER_ID/items/$EXTENSION_ID"
+          PROVIDER="projects/$GCP_PROJECT_NUMBER/locations/global/workloadIdentityPools/$WIF_POOL/providers/$WIF_PROVIDER"
+          BODY="$(mktemp)"
+
+          # call <설명> <curl 인자...>: 응답 본문은 $BODY에, 2xx가 아니면 본문을 보여 주고 실패한다.
+          call() {
+            local what="$1"; shift
+            local code
+            code="$(curl -sS -o "$BODY" -w '%{http_code}' "$@")"
+            if [[ "$code" != 2* ]]; then
+              echo "::error::$what 실패 (HTTP $code)"
+              jq . "$BODY" 2>/dev/null || cat "$BODY"
+              exit 1
+            fi
+          }
+
+          # 1) GitHub OIDC 토큰
+          call "GitHub OIDC 토큰 받기" -G \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            --data-urlencode "audience=https://iam.googleapis.com/$PROVIDER" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL"
+          OIDC="$(jq -r .value "$BODY")"
+          echo "::add-mask::$OIDC"
+
+          # 2) Google STS로 교환 → 연합 토큰
+          jq -n --arg aud "//iam.googleapis.com/$PROVIDER" --arg tok "$OIDC" '{
+            audience: $aud,
+            grantType: "urn:ietf:params:oauth:grant-type:token-exchange",
+            requestedTokenType: "urn:ietf:params:oauth:token-type:access_token",
+            scope: "https://www.googleapis.com/auth/cloud-platform",
+            subjectTokenType: "urn:ietf:params:oauth:token-type:jwt",
+            subjectToken: $tok
+          }' > req.json
+          call "Google STS 토큰 교환" -X POST -H "Content-Type: application/json" \
+            --data @req.json https://sts.googleapis.com/v1/token
+          rm -f req.json
+          FED="$(jq -r .access_token "$BODY")"
+          echo "::add-mask::$FED"
+
+          # 3) 서비스 계정 가장 → 스토어용 액세스 토큰(10분)
+          call "서비스 계정 토큰 받기" -X POST \
+            -H "Authorization: Bearer $FED" -H "Content-Type: application/json" \
+            --data '{"scope":["https://www.googleapis.com/auth/chromewebstore"],"lifetime":"600s"}' \
+            "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/$SERVICE_ACCOUNT:generateAccessToken"
+          TOKEN="$(jq -r .accessToken "$BODY")"
+          echo "::add-mask::$TOKEN"
+          AUTH=(-H "Authorization: Bearer $TOKEN")
+
+          # 4) zip 업로드
+          call "zip 업로드" -X POST "${AUTH[@]}" -T "$ZIP" "$API/upload/v2/$ITEM:upload"
+          jq . "$BODY"
+          STATE="$(jq -r '.uploadState // ""' "$BODY")"
+          for _ in $(seq 1 30); do
+            case "$STATE" in
+              *IN_PROGRESS) sleep 10 ;;
+              *) break ;;
+            esac
+            call "업로드 상태 확인" "${AUTH[@]}" "$API/v2/$ITEM:fetchStatus"
+            STATE="$(jq -r '.lastAsyncUploadState // ""' "$BODY")"
+          done
+          if [ "$STATE" != SUCCEEDED ]; then
+            echo "::error::업로드가 끝나지 않았습니다(상태: ${STATE:-없음}). 같은 버전이 이미 올라가 있으면 실패합니다."
+            jq . "$BODY"
+            exit 1
+          fi
+
+          # 5) 심사 제출(승인되면 자동 공개)
+          call "심사 제출" -X POST "${AUTH[@]}" -H "Content-Type: application/json" \
+            --data '{"publishType":"DEFAULT_PUBLISH"}' "$API/v2/$ITEM:publish"
+          jq . "$BODY"
+          RESULT="$(jq -r '.state // ""' "$BODY")"
+          case "$RESULT" in
+            PENDING_REVIEW|PUBLISHED|STAGED) ;;
+            *)
+              echo "::error::심사 제출 결과가 예상과 다릅니다: ${RESULT:-없음}"
+              exit 1 ;;
+          esac
+
+          {
+            echo "## Chrome 웹 스토어 v$VERSION"
+            echo ""
+            echo "- zip SHA256: \`$SHA256\`"
+            echo "- 업로드: $STATE"
+            echo "- 제출 결과: $RESULT"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::v$VERSION을 스토어에 올리고 심사에 제출했습니다($RESULT)."
