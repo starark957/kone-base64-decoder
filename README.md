@@ -40,6 +40,13 @@ Chrome, Edge, 삼성 인터넷(PC) 등 Chromium 계열 브라우저에서 동작
   - 배포는 `release/<x.y.z>` → `main` PR, 긴급 수정은 `main`에서 `hotfix/<x.y.z>` → `main` PR입니다. `main`에 병합한 뒤에는 `main` → `develop` 역병합 PR을 엽니다.
   - `main`·`develop`에는 직접 push할 수 없고, PR에 승인 1개와 CI 검사 `test` 통과가 있어야 병합됩니다. 승인 뒤 새 커밋을 push하면 다시 승인받아야 합니다. 병합은 병합 커밋(merge commit)으로 합니다.
 - **CI:** PR마다 GitHub Actions(`.github/workflows/ci.yml`)가 단위 테스트, E2E 스모크, 패키징을 실행합니다. 작업 이름 `test`는 필수 검사 이름이라 바꾸지 않습니다.
+  - **워크플로 자체 검사:** `tests/workflows.test.js`가 워크플로 세 개의 규칙을 확인합니다(`actions/*`를 SHA로 고정, 최소 권한, 금지 트리거·secret 없음, `run` 안에 `${{ }}` 없음). YAML과 bash 문법도 보고, release·store 스크립트를 가짜 `gh`·`curl`로 돌려 봅니다. 로컬에 `jq`나 python3 yaml이 없으면 그 부분은 건너뛰고, CI는 건너뛰지 않습니다(`REQUIRE_WORKFLOW_CHECKS=1`).
+  - **버전 검사:** `main` 대상 PR에서는 `scripts/check-version.js`가 아래를 확인합니다. 지워진 불변 릴리스처럼 태그 없이 막힌 버전은 스크립트의 `RETIRED`에 적어 둡니다.
+    - SemVer 형식인지
+    - `manifest.json`, `package.json`, `package-lock.json`의 버전이 같은지
+    - 아직 쓰지 않은 태그이고, 최신 태그보다 높은지
+    - 브랜치 이름(`release/<버전>`)과 버전이 같은지
+  - Playwright 브라우저 설치는 러너 apt 저장소의 일시 오류에 대비해 3번까지 다시 시도합니다.
 - **배포:** `main`에 반영되면 Actions(`.github/workflows/release.yml`)가 테스트 뒤 zip을 만들어 그 실행의 artifact `kone-base64-decoder-<버전>`(90일 보관)으로 올리고, GitHub Release 초안 `v<버전>`을 만듭니다. Release에는 zip을 붙이지 않습니다(불변 릴리스라 게시 뒤 첨부 파일을 뺄 수 없음). 초안을 게시할 때 태그가 생깁니다.
 - **스토어 자동 배포:** Release를 게시하면 Actions(`.github/workflows/store.yml`)가 그 태그로 다시 빌드·테스트한 zip을 Chrome 웹 스토어에 올리고 심사에 제출합니다. 승인되면 스토어가 자동으로 공개합니다.
   - 인증은 GitHub OIDC → Google Workload Identity Federation → 서비스 계정 가장으로 합니다. 저장소 secret이나 서비스 계정 키는 쓰지 않습니다.

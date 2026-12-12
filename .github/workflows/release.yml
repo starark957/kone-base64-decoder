@@ -40,7 +40,14 @@ jobs:
         run: npm test
 
       - name: Playwright Chromium 설치
-        run: npx playwright install --with-deps chromium
+        # 러너의 apt 저장소가 일시적으로 실패할 때가 있어(예: 403) 3번까지 다시 시도한다.
+        run: |
+          for i in 1 2 3; do
+            npx playwright install --with-deps chromium && exit 0
+            echo "::warning::Playwright 설치 실패($i/3), 30초 뒤 다시 시도합니다."
+            sleep 30
+          done
+          exit 1
 
       - name: E2E 스모크 테스트
         run: xvfb-run -a npm run test:e2e
@@ -121,8 +128,17 @@ jobs:
             echo "::notice::$TAG Release가 이미 게시돼 있어 아무것도 하지 않습니다(버전을 올리지 않은 main 반영)."
             echo "- $TAG 는 이미 게시돼 있어 변경 없음" >> "$GITHUB_STEP_SUMMARY"
           elif grep -qx draft <<<"$STATES"; then
-            gh release edit "$TAG" --target "$GITHUB_SHA" --notes-file "$NOTES"
-            echo "::notice::$TAG 초안의 대상 커밋을 갱신했습니다."
+            # 노트가 이 워크플로가 쓴 자동 문구(커밋·스토어용 zip 줄)뿐일 때만 새로 쓴다.
+            # 사용자가 릴리스 노트를 넣었으면 그대로 두고 대상 커밋만 바꾼다.
+            CURRENT="$(gh release view "$TAG" --json body --jq .body)"
+            OTHER="$(grep -cv -E '^(- 커밋: |- 스토어용 zip: |[[:space:]]*$)' <<<"$CURRENT" || true)"
+            if [ "$OTHER" = 0 ]; then
+              gh release edit "$TAG" --target "$GITHUB_SHA" --notes-file "$NOTES"
+              echo "::notice::$TAG 초안의 대상 커밋과 자동 노트를 갱신했습니다."
+            else
+              gh release edit "$TAG" --target "$GITHUB_SHA"
+              echo "::notice::$TAG 초안의 대상 커밋을 갱신했습니다. 사용자가 쓴 노트는 그대로 둡니다(커밋 줄이 있다면 예전 값입니다)."
+            fi
             echo "- $TAG 초안 갱신" >> "$GITHUB_STEP_SUMMARY"
           else
             gh release create "$TAG" --draft --target "$GITHUB_SHA" \

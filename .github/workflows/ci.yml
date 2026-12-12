@@ -30,11 +30,25 @@ jobs:
 
       - run: npm ci
 
-      - name: 단위 테스트
+      - name: 단위 테스트(워크플로 자체 검사 포함)
+        env:
+          REQUIRE_WORKFLOW_CHECKS: '1'
         run: npm test
 
+      - name: 버전 검사(main 대상 PR)
+        # release/*·hotfix/* → main PR: SemVer, 세 파일 일치, 쓰지 않은 태그, 기존 태그보다 높음, 브랜치 이름 일치
+        if: github.base_ref == 'main'
+        run: node scripts/check-version.js
+
       - name: Playwright Chromium 설치
-        run: npx playwright install --with-deps chromium
+        # 러너의 apt 저장소가 일시적으로 실패할 때가 있어(예: 403) 3번까지 다시 시도한다.
+        run: |
+          for i in 1 2 3; do
+            npx playwright install --with-deps chromium && exit 0
+            echo "::warning::Playwright 설치 실패($i/3), 30초 뒤 다시 시도합니다."
+            sleep 30
+          done
+          exit 1
 
       - name: E2E 스모크 테스트
         run: xvfb-run -a npm run test:e2e
