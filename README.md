@@ -53,6 +53,9 @@ Chrome, Edge, 삼성 인터넷(PC) 등 Chromium 계열 브라우저에서 동작
   - `kone-list.html`: 글 목록
   - `stress.html`: 부하 테스트(3000문단과 계속 바뀌는 시계)
   - `popup.html`: 실제 팝업을 흉내 페이지에 연결
+- **버전:** [SemVer](https://semver.org/lang/ko/) `주.부.수`를 따릅니다. 버그 수정은 수(`1.1.0` → `1.1.1`), 기능 추가·감지 개선은 부(`1.1.0` → `1.2.0`), 크게 바뀌면 주(`2.0.0`)를 올립니다. 앞자리를 올리면 뒷자리는 0으로 돌립니다.
+  - 한 번 게시한 버전 번호는 다시 쓰지 않습니다. 불변 릴리스라 태그 이름을 재사용할 수 없고(1.0.2가 이렇게 막혔습니다), 스토어도 같은 버전을 받지 않습니다.
+  - 버전은 `release/<x.y.z>` 브랜치에서 `manifest.json`, `package.json`, `package-lock.json`을 함께 올립니다.
 - **패키징:** `npm run pack` → `dist/kone-base64-decoder-<버전>.zip`. manifest.json, icons/, src/만 넣습니다. 버전은 manifest.json과 package.json을 함께 올립니다.
 - **구조:** 코네 화면 구조에 의존하는 선택자는 `src/content/selectors.js` 한 곳에 모았습니다. 감지·디코딩 로직은 `src/lib/base64.js`에 있고 DOM에 의존하지 않습니다.
 - **스토어 자료:** 등록 문구와 개인정보 답변은 `store/listing.md`에 있습니다. 스크린샷과 홍보 타일은 `node scripts/store-shots.js`로 `store/images/`에 다시 만듭니다. 헤드리스 Chrome·Edge를 쓰고, 브라우저를 못 찾으면 `BROWSER` 환경 변수로 경로를 지정합니다.
