@@ -6,13 +6,15 @@
   /**
    * 앞뒤가 Base64 문자가 아닌 덩어리. `Qw==`처럼 패딩 앞이 2자뿐인 경우도 잡도록 본체는 2자부터 받고,
    * 패딩을 포함한 전체 길이 기준(영역별 최소 길이)은 isCandidate에서 본다.
+   * 패딩 바로 뒤의 `/`는 구분자로 본다(`UmFk...==/후타`, `Qw==/Mg==`). 뒤쪽 덩어리는 `/`부터 잡히고
+   * findMatches에서 `/`로 나눠 다시 본다.
    */
-  const CANDIDATE = /(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{2,}={0,2}(?![A-Za-z0-9+/=_-])/g;
+  const CANDIDATE = /(?:(?<![A-Za-z0-9+/=_-])|(?<==)(?=\/))[A-Za-z0-9+/_-]{2,}(?:={1,2}(?=\/)|={0,2}(?![A-Za-z0-9+/=_-]))/g;
 
   /**
    * 영역별 기준. 본문·제목 모두 4자부터 본다. 16자 미만의 짧은 덩어리는 더 엄격하게 본다(isCandidate, tryDecode):
    * - 패딩(=)이 있으면: 정규형이고 결과에 글자나 숫자가 있을 때
-   * - 패딩이 없으면: 원래 패딩이 필요 없는 8·12자만, 결과가 자연스러운 글(looksNatural)일 때
+   * - 패딩이 없으면: 8자 이상(패딩을 뗀 10·11·14·15자 포함)이고, 정규형이며, 결과가 자연스러운 글(looksNatural)일 때
    * 제목은 결과를 한 줄로 만든다(tidy).
    * 설정에서 짧은 덩어리를 끄면 `{ ...AREA.body, allowShort: false }`처럼 넘겨 16자 이상만 본다.
    */
@@ -26,8 +28,12 @@
   const MAX_TOKEN_LENGTH = 100000;
   /** 이 길이 미만은 "짧은 덩어리": 추가 검사를 받는다. */
   const PADDING_FREE_LENGTH = 16;
-  /** 패딩 없이도 받는 짧은 덩어리 길이 (6·9바이트라 원래 패딩이 붙지 않는 길이) */
-  const BARE_SHORT_LENGTHS = [8, 12];
+  /**
+   * 패딩 없는 짧은 덩어리의 최소 길이. 8·12자는 원래 패딩이 붙지 않는 길이이고,
+   * 6·7·10·11·14·15자는 패딩(=)을 떼어 낸 것이다(`Wmhhbw==` → `Wmhhbw`, `UmVkZ2VjdFg=` → `UmVkZ2VjdFg`).
+   * 4자(3바이트)는 우연히 맞는 낱말이 많아 받지 않는다.
+   */
+  const BARE_SHORT_MIN_LENGTH = 6;
 
   const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
   /** 글자나 숫자가 하나라도 있는지 (`!`처럼 기호만 나오는 짧은 결과를 거른다) */
@@ -47,7 +53,7 @@
   }
 
   /**
-   * 흔히 쓰는 한글(KS X 1001 완성형 2350자)과 한자(JIS X 0208 6355자) 집합.
+   * 흔히 쓰는 한글(KS X 1001 완성형 2350자)과 한자(JIS X 0208 6355자, GB2312 6763자) 집합.
    * 옛 인코딩 표를 디코딩해 만들고, 처음 필요할 때 한 번만 만든다. 만들 수 없는 환경이면 빈 집합.
    */
   let commonChars = null;
@@ -66,6 +72,8 @@
     commonChars = {
       hangul: table('euc-kr', range(0xb0, 0xc8), range(0xa1, 0xfe)),
       kanji: table('shift_jis', [...range(0x88, 0x9f), ...range(0xe0, 0xea)], range(0x40, 0xfc).filter((b) => b !== 0x7f)),
+      /** 중국어 간체 한자(GB2312 6763자). 깨진 글자 검사(isNoisy)에서만 kanji와 함께 쓴다. */
+      hanzi: table('gbk', range(0xb0, 0xf7), range(0xa1, 0xfe)),
     };
     return commonChars;
   }
@@ -74,28 +82,85 @@
   /** 가나(U+3040–30FF)와 한자(U+4E00–9FFF), 끝에 문장부호 하나 */
   const JAPANESE_TEXT = /^[\u{3040}-\u{30ff}\u{4e00}-\u{9fff}]+[\u{3002}\u{ff01}\u{ff1f}!?]?$/u;
   const HAN = /[\u{4e00}-\u{9fff}]/u;
-  /** 영어 단어 모양: Word, word, WORD (뒤에 숫자·문장부호 하나 허용) */
-  const LATIN_WORD = /^(?:[A-Z][a-z]+|[a-z]+|[A-Z]+)[0-9]*[.,!?]?$/;
+  /**
+   * 라틴 글자 덩어리 (숫자·밑줄 사이의 글자만):
+   * - Word, word, WORD
+   * - 대문자로 이어 붙인 이름: YouTube, iPhone, darkBleed, RedgectX (끝에 대문자 하나까지)
+   * `NrWIBn`, `SoLE`처럼 대문자가 낱자로 흩어지거나 끝에 몰린 모양은 받지 않는다.
+   */
+  const LATIN_RUN = /^(?:[A-Z]+|[A-Z]?[a-z]+(?:[A-Z][a-z]+)*[A-Z]?)$/;
+  /** 영숫자 낱말. 밑줄은 영숫자 사이에 하나씩만 (Tir_Al) */
+  const ALNUM_WORD = /^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$/;
+  /** 가나와 한자 덩어리 */
+  const JAPANESE_RUN = /[\u{3040}-\u{30ff}\u{4e00}-\u{9fff}]+/u;
 
+  /** 대문자 경계로 나눈 조각마다 모음이 있고 자음이 4개 이상 이어지지 않는지. 대문자뿐이면 약어로 본다. */
+  function isLatinRun(run) {
+    if (!LATIN_RUN.test(run)) return false;
+    if (run === run.toUpperCase()) return true; // 약어·대문자 이름 (ROIROIMMD, LMSK)
+    return run
+      .split(/(?=[A-Z])/)
+      .every((seg) => seg.length === 1 || (/[aeiou]/i.test(seg) && !/[^aeiouy]{4}/i.test(seg)));
+  }
+
+  /**
+   * 영어 낱말 모양 (숫자·밑줄 포함): Hello, MOMO22, Vast3D, 3Dessjit, 0zmann, Tir_Al.
+   * - 글자 덩어리는 모두 isLatinRun을 통과하고, 2자 이상인 덩어리가 하나는 있어야 한다.
+   * - 한 글자 덩어리는 숫자 바로 뒤의 대문자만 받는다(3D).
+   * - 글자 뒤에 숫자만 붙은 모양은 예전(1.0.2)처럼 받는다(june2015, a27627142, MOMO22).
+   * - 그 밖의 모양은 숫자 덩어리 하나까지, 숫자는 글자보다 적어야 한다(`9NuP0`, `Zi0C8`, `85rY`는 받지 않음).
+   * - 숫자가 글자 사이에 끼면 뒤는 대문자 한 글자만(Vast3D, Tinjogo3D. `re02XL`은 받지 않음).
+   */
+  const LETTERS_THEN_DIGITS = /^(?:[A-Z][a-z]+|[a-z]+|[A-Z]+)[0-9]*$/;
   function isLatinWord(word) {
-    if (word.length < 2 || !LATIN_WORD.test(word)) return false;
-    const letters = word.replace(/[^A-Za-z]/g, '');
-    if (letters === letters.toUpperCase()) return true; // 약어·대문자 이름 (ROIROIMMD, MOMO22)
-    return /[aeiou]/i.test(letters) && !/[^aeiouy]{4}/i.test(letters); // 모음이 있고 자음이 4개 이상 이어지지 않음
+    if (!ALNUM_WORD.test(word)) return false;
+    if (LETTERS_THEN_DIGITS.test(word)) return word.length >= 2 && isLatinRun(word.replace(/[0-9]+$/, ''));
+    const runs = [...word.matchAll(/[A-Za-z]+/g)];
+    const letters = runs.reduce((n, r) => n + r[0].length, 0);
+    const digitRuns = word.match(/[0-9]+/g) || [];
+    const digits = digitRuns.join('').length;
+    if (letters < 2 || digits >= letters || digitRuns.length > 1) return false;
+    const middle = word.match(/[A-Za-z][0-9]+([A-Za-z]+)/);
+    if (middle && !/^[A-Z]$/.test(middle[1])) return false;
+    if (!runs.some((r) => r[0].length >= 2)) return false;
+    return runs.every((r) =>
+      r[0].length === 1 ? /[A-Z]/.test(r[0]) && /[0-9]/.test(word[r.index - 1] || '') : isLatinRun(r[0]),
+    );
+  }
+
+  /** 흔히 쓰는 한자만 든 가나·한자 덩어리인지 */
+  function isCommonJapanese(run) {
+    return [...run].every((c) => !HAN.test(c) || common().kanji.has(c));
+  }
+
+  /**
+   * 띄어쓰기로 나눈 낱말 하나 (끝 문장부호 하나 허용). 영어 낱말이거나,
+   * 영어 낱말과 가나·한자 덩어리를 한 번 이어 붙인 것(CANずめ, ずめCAN)까지 받는다.
+   */
+  function isNaturalWord(word) {
+    const w = word.replace(/[.,!?]$/, '');
+    const m = w.match(JAPANESE_RUN);
+    if (!m) return isLatinWord(w);
+    const before = w.slice(0, m.index);
+    const after = w.slice(m.index + m[0].length);
+    if (before && after) return false;
+    const latin = before || after;
+    return latin !== '' && isLatinWord(latin) && isCommonJapanese(m[0]);
   }
 
   /**
    * 패딩 없는 짧은 덩어리의 결과가 자연스러운 글인지. 우연히 Base64 모양이 된 ID·코드는
-   * 풀어도 깨진 글자 조합이 나오므로, 한 가지 문자 체계의 흔한 글자로만 된 결과만 받는다.
+   * 풀어도 깨진 글자 조합이 나오므로, 흔한 글자로 된 낱말 모양의 결과만 받는다.
    * - 한글: 흔히 쓰는 음절로만 된 낱말 (안녕, 번역본)
    * - 일본어·한자: 가나와 흔히 쓰는 한자 (ヒカリ, 古い, 東京)
-   * - 영어: 단어 모양의 낱말 (Hello!, Osanai, ROIROIMMD)
+   * - 영어: 낱말 모양 (Hello!, Osanai, ROIROIMMD, Vast3D, Tir_Al), 일본어를 붙인 이름 (CANずめ)
    */
   function looksNatural(text) {
+    if (/^\s|[\t\r]/.test(text)) return false; // 앞 공백·탭·CR (끝 줄바꿈은 echo | base64라 받는다)
     const t = text.trim();
     if (HANGUL_TEXT.test(t)) return [...t].every((c) => !/[가-힣]/.test(c) || common().hangul.has(c));
-    if (JAPANESE_TEXT.test(t)) return [...t].every((c) => !HAN.test(c) || common().kanji.has(c));
-    return t.split(' ').every(isLatinWord);
+    if (JAPANESE_TEXT.test(t)) return isCommonJapanese(t);
+    return t.split(' ').every(isNaturalWord);
   }
 
   /** 디코딩 전 1차 필터: 길이, 패딩, 문자 종류. */
@@ -103,7 +168,7 @@
     const { minLength, shortNeedsPadding = false, allowShort = true } = opts;
     if (token.length < minLength || token.length > MAX_TOKEN_LENGTH) return false;
     if (!allowShort && isShort(token)) return false;
-    if (shortNeedsPadding && isBareShort(token) && !BARE_SHORT_LENGTHS.includes(token.length)) return false;
+    if (shortNeedsPadding && isBareShort(token) && token.length < BARE_SHORT_MIN_LENGTH) return false;
 
     const body = token.replace(/=+$/, '');
     if (body.length % 4 === 1) return false; // 유효한 Base64가 될 수 없는 길이
@@ -115,12 +180,46 @@
   }
 
   /**
+   * 이 길이 미만의 덩어리는 결과에 깨진 글자가 섞였는지 본다(isNoisy). 무작위 영숫자가 우연히 UTF-8로 맞아떨어지는 건
+   * 거의 다 16~23자이고(무작위 16자의 약 0.01%), 24자 이상은 그럴 확률이 사실상 없다.
+   */
+  const NOISE_CHECK_MAX_LENGTH = 24;
+  /**
+   * 코네 글에 거의 나오지 않는 글자. 우연히 UTF-8이 된 무작위 바이트에서 주로 나온다.
+   * C1 제어문자, 라틴 확장·IPA·결합 부호(U+0100–036F), 키릴·아르메니아·히브리·아랍 등(U+0400–1FFF, 한글 자모 포함),
+   * 글라골·콥트·조지아 등(U+2C00–2DFF), 한자 부수(U+2E80–2FDF), 확장 한자 A(U+3400–4DBF)·B 이후(U+20000~),
+   * 이(Yi) 문자 등(U+A000–ABFF), 한글 자모 확장 B(U+D7B0–D7FF), 호환 한자(U+F900–FAFF), 이모지 앞의 보조 평면 문자,
+   * 사용자 정의·미할당 문자, 서식 문자(ZWJ 제외), 보통 글에 쓰지 않는 기호 `` ` { } | \ `` (`~`·`^`는 한국어 글에 흔해서 받는다).
+   */
+  const RARE_CHAR =
+    /[\u0080-\u009FĀ-ͯЀ-῿Ⰰ-ⷿ⺀-⿟㐀-䶿ꀀ-꯿ힰ-퟿豈-﫿\u{10000}-\u{1EFFF}\u{20000}-\u{10FFFF}\p{Co}\p{Cn}`{}|\\]|(?!‍)\p{Cf}/u;
+
+  /**
+   * 결과에 깨진 글자가 섞였는지: 앞 공백, 탭·CR, 드문 글자(RARE_CHAR), 잘 안 쓰는 한글 음절,
+   * 일본(JIS X 0208)·중국(GB2312) 어느 쪽에도 없는 한자(小木凳子의 凳은 GB2312에만 있다).
+   * 그리스 문자(HΔL)와 라틴-1 글자(é)는 받는다.
+   */
+  function isNoisy(text) {
+    const t = text.trimEnd();
+    if (/^\s|[\t\r]/.test(t)) return true;
+    const { hangul, kanji, hanzi } = common();
+    const checkHan = kanji.size > 0 && hanzi.size > 0; // 표를 못 만든 환경에서는 한글·한자 검사를 건너뛴다
+    for (const c of t) {
+      if (RARE_CHAR.test(c)) return true;
+      if (hangul.size > 0 && /[가-힣]/.test(c) && !hangul.has(c)) return true;
+      if (checkHan && HAN.test(c) && !kanji.has(c) && !hanzi.has(c)) return true;
+    }
+    return false;
+  }
+
+  /**
    * 한 단계 디코딩. 정상적인 UTF-8 텍스트가 아니면 null.
    * 짧은 덩어리는 더 엄격하게 본다:
    * - 정규형: 풀린 바이트를 다시 Base64로 만들었을 때 똑같아야 한다. 실제 인코더는 `!`를 항상
    *   `IQ==`로 만들므로, 우연히 Base64 모양이 된 `Ia==` 같은 글자는 여기서 걸러진다.
    * - 의미 있는 결과: 글자나 숫자가 하나는 있어야 한다.
    * - 패딩이 없으면 결과가 자연스러운 글이어야 한다(looksNatural).
+   * 24자 미만이면 결과에 깨진 글자가 없어야 한다(isNoisy).
    */
   function tryDecode(token) {
     let s = token.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
@@ -140,6 +239,7 @@
     if (text.trim() === '' || CONTROL_CHARS.test(text)) return null;
     if (short && !MEANINGFUL.test(text)) return null;
     if (isBareShort(token) && !looksNatural(text)) return null;
+    if (token.length < NOISE_CHECK_MAX_LENGTH && isNoisy(text)) return null;
     return text;
   }
 
@@ -179,16 +279,45 @@
   function findMatches(text, opts = AREA.body) {
     const out = [];
     if (!text || text.length < opts.minLength) return out;
+    const push = (start, original, decoded) =>
+      out.push({ start, end: start + original.length, original, text: tidy(decoded.text, opts), depth: decoded.depth });
     CANDIDATE.lastIndex = 0;
     let m;
     while ((m = CANDIDATE.exec(text)) !== null) {
       const original = m[0];
       const decoded = decodeDeep(original, opts);
       if (decoded) {
-        out.push({ start: m.index, end: m.index + original.length, original, text: tidy(decoded.text, opts), depth: decoded.depth });
+        push(m.index, original, decoded);
+        continue;
+      }
+      // `/`는 Base64 글자이기도 해서 `후타/UmFk...==`처럼 구분자로 붙으면 한 덩어리로 잡힌다.
+      // 통째로 풀리지 않을 때만 `/`로 나눠 조각마다 다시 본다. 주소의 경로는 나누지 않는다.
+      // 긴 Base64 덩어리(바이너리 등)를 나누면 짧은 조각이 우연히 풀릴 수 있어서, 조각은 패딩(=)이 있거나
+      // SPLIT_PART_MIN_LENGTH자 이상일 때만 본다.
+      if (original.includes('/') && !inUrl(text, m.index)) {
+        let start = m.index;
+        for (const part of original.split('/')) {
+          const d = part.endsWith('=') || part.length >= SPLIT_PART_MIN_LENGTH ? decodeDeep(part, opts) : null;
+          if (d) push(start, part, d);
+          start += part.length + 1;
+        }
       }
     }
     return out;
+  }
+
+  /** `/`로 나눈 조각 중 패딩 없는 것은 이 길이부터 본다(findMatches). */
+  const SPLIT_PART_MIN_LENGTH = 8;
+
+  /**
+   * text의 index 위치에서 시작하는 덩어리가 주소의 일부인지:
+   * 바로 앞이 `.`·`:`이거나(`example.com/...`, `https://...`), 같은 낱말 안에 `://`·`www.`가 있을 때.
+   */
+  function inUrl(text, index) {
+    const before = text.slice(0, index);
+    if (/[.:]$/.test(before)) return true;
+    const word = before.slice(before.search(/\S*$/));
+    return /:\/\/|(?:^|[^A-Za-z0-9])www\./i.test(word);
   }
 
   /** 링크로 만들어도 되는 http·https URL인지. */
