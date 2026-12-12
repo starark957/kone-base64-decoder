@@ -97,6 +97,13 @@ test('게시물의 Base64 문장이 디코딩되어 보인다', async () => {
   await expect(title.locator('.b64d').nth(1)).toHaveAttribute('data-b64d-decoded', 'RedgectX');
   await expect(title).toContainText('RJ071591');
 
+  // /로 붙은 Base64는 그 조각만, 주소 경로는 그대로
+  const slash = page.locator('#p-slash .b64d');
+  await expect(slash).toHaveCount(1);
+  await expect(slash).toHaveAttribute('data-b64d-decoded', 'RadRoachHD');
+  await expect(page.locator('#p-slash')).toContainText('[후타/');
+  await expect(page.locator('#p-slash')).toContainText('https://example.com/UmFkUm9hY2hIRA==');
+
   // 확장 CSS(content.css)가 주입돼 강조선(inset box-shadow)이 그려진다
   await expect(ko).not.toHaveCSS('box-shadow', 'none');
 
