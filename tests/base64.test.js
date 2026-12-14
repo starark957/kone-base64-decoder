@@ -384,4 +384,33 @@ test.describe('줄바꿈으로 나뉜 긴 Base64', () => {
   test('띄어쓰기로만 나뉜 덩어리는 이어 붙이지 않는다', () => {
     assert.deepEqual(findMatches(wrap(enc(SENTENCE), 76, ' ')), []);
   });
+
+  // PR #23 검토: 16자 이상·4의 배수 줄을 받으면 줄마다 따로 쓴 문장이 한 덩어리로 합쳐졌다.
+  test('줄마다 따로 쓴 Base64 문장은 합치지 않는다', () => {
+    const cases = [
+      ['aHR0cHM6Ly9rb25lLmdnL3MvYWJj\n66eB7YGs', ['https://kone.gg/s/abc', '링크']],
+      ['6rCA64KY64uk652866eI67CU\n7IKs7JWE7J6Q', ['가나다라마바', '사아자']],
+    ];
+    for (const [text, expected] of cases) {
+      const ms = findMatches(text);
+      assert.deepEqual(ms.map((m) => m.text), expected, text);
+      for (const m of ms) assert.equal(text.slice(m.start, m.end), m.original);
+    }
+  });
+
+  test('64자보다 좁은 줄은 너비가 같아도 이어 붙이지 않는다', () => {
+    // 60자 줄: 4의 배수이고 너비도 고르지만 실제 인코더의 너비가 아니다.
+    // (패딩이 붙은 마지막 줄처럼 줄 하나가 따로 풀리는 것은 상관없다.)
+    const ms = findMatches(wrap(enc(SENTENCE), 60));
+    assert.ok(ms.every((m) => !m.original.includes('\n') && m.text !== SENTENCE));
+  });
+
+  test('64자 이상이어도 모든 줄이 각자 풀리면 줄마다 따로 푼다', () => {
+    // 한글 16자 = 48바이트 = 64자. 줄마다 따로 인코딩해 같은 너비로 맞춘 경우.
+    const a = '가나다라마바사아자차카타파하가나';
+    const b = '하파타카차자아사바마라다나가하파';
+    const text = `${enc(a)}\n${enc(b)}`;
+    assert.equal(enc(a).length, 64);
+    assert.deepEqual(findMatches(text).map((m) => m.text), [a, b]);
+  });
 });
