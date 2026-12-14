@@ -46,3 +46,52 @@ test('예전 개발판이 저장한 키(decodeTitles, linkify, minLength 등)는
   });
   assert.deepEqual(s, { ...DEFAULTS, enabled: false });
 });
+
+test.describe('save', () => {
+  /** 읽기·쓰기가 조금 늦게 끝나는 가짜 저장소 */
+  function fakeStorage() {
+    const store = {};
+    const writes = [];
+    const later = () => new Promise((r) => setTimeout(r, 5));
+    globalThis.B64D = {
+      api: {
+        async storageGet() {
+          await later();
+          return { ...store };
+        },
+        async storageSet(values) {
+          writes.push(values);
+          await later();
+          Object.assign(store, values);
+        },
+        onStorageChanged() {},
+      },
+    };
+    return { store, writes };
+  }
+
+  test.afterEach(() => {
+    delete globalThis.B64D;
+  });
+
+  test('바꾼 키만 저장하고 저장 뒤의 설정 전체를 돌려준다', async () => {
+    const { writes } = fakeStorage();
+    const next = await settings.save({ color: 'pink' });
+    assert.deepEqual(writes, [{ color: 'pink' }]);
+    assert.deepEqual(next, { ...DEFAULTS, color: 'pink' });
+  });
+
+  test('저장이 겹쳐도 먼저 바꾼 값이 덮이지 않는다', async () => {
+    fakeStorage();
+    await Promise.all([settings.save({ areaTitle: false }), settings.save({ areaList: false })]);
+    const s = await settings.load();
+    assert.equal(s.areaTitle, false);
+    assert.equal(s.areaList, false);
+  });
+
+  test('잘못된 값은 기본값으로, 모르는 키는 저장하지 않는다', async () => {
+    const { writes } = fakeStorage();
+    await settings.save({ color: 'red', minLength: 20 });
+    assert.deepEqual(writes, [{ color: 'blue' }]);
+  });
+});

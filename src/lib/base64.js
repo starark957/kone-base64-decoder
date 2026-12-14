@@ -273,7 +273,61 @@
   }
 
   /**
+   * 줄바꿈으로 나뉜 Base64로 보는 최소 줄 너비. 실제 인코더의 너비만 받는다
+   * (`base64` 명령·MIME은 76자, PEM·openssl은 64자). 이보다 짧은 줄은 줄마다 따로 쓴 Base64로 본다.
+   */
+  const MIN_WRAP_WIDTH = 64;
+
+  /**
+   * 줄바꿈으로 나뉜 긴 Base64.
+   * 앞뒤가 Base64 글자가 아니고, MIN_WRAP_WIDTH자 이상인 줄 뒤에 줄바꿈이 오는 덩어리가 두 줄 이상 이어진 모양.
+   * 줄 너비 검사(wrappedLines)는 findWrapped에서 한다.
+   */
+  const WRAPPED = new RegExp(
+    `(?<![A-Za-z0-9+/=_-])(?:[A-Za-z0-9+/_-]{${MIN_WRAP_WIDTH},}[ \\t]*\\r?\\n[ \\t]*)+[A-Za-z0-9+/_-]+={0,2}(?![A-Za-z0-9+/=_-])`,
+    'g',
+  );
+
+  /**
+   * 여러 줄 덩어리의 줄들. 마지막 줄을 뺀 줄이 모두 같은 너비(4의 배수, MIN_WRAP_WIDTH자 이상)이고
+   * 마지막 줄이 그보다 길지 않을 때만 받는다. 실제 인코더가 줄을 바꾸는 모양이라, 우연히 이어진 낱말은 걸러진다.
+   * @returns {string[] | null}
+   */
+  function wrappedLines(block) {
+    const lines = block.trim().split(/[ \t]*\r?\n[ \t]*/);
+    const width = lines[0].length;
+    if (lines.length < 2 || width < MIN_WRAP_WIDTH || width % 4 !== 0) return null;
+    const last = lines[lines.length - 1];
+    if (!lines.slice(0, -1).every((l) => l.length === width) || last.length > width) return null;
+    return lines;
+  }
+
+  /**
+   * 줄바꿈으로 나뉜 Base64 구간을 찾아 통째로 디코딩한다.
+   * @returns {Array<{ start: number, end: number, original: string, decoded: { text: string, depth: number } }>}
+   */
+  function findWrapped(text, opts) {
+    const out = [];
+    if (!/\n/.test(text)) return out;
+    WRAPPED.lastIndex = 0;
+    let m;
+    while ((m = WRAPPED.exec(text)) !== null) {
+      const lines = wrappedLines(m[0]);
+      const decoded = lines && decodeDeep(lines.join(''), opts);
+      if (!decoded) continue;
+      // 줄마다 따로 쓴 Base64 문장일 수 있다. 모든 줄이 각자 풀리면 이어 붙이지 않고 줄마다 본다.
+      // 다만 여러 번 인코딩한 것은 줄마다 풀어도 Base64 조각만 나오므로, 이어 붙여야 더 깊이 풀릴 때는 잇는다.
+      const each = lines.map((l) => decodeDeep(l, opts));
+      if (each.every((d) => d && d.depth >= decoded.depth)) continue;
+      out.push({ start: m.index, end: m.index + m[0].length, original: m[0], decoded });
+    }
+    return out;
+  }
+
+  /**
    * 텍스트 안의 Base64 구간을 모두 찾아 디코딩한다. 결과 글자는 tidy로 다듬은 것이다.
+   * 줄바꿈으로 나뉜 긴 Base64(findWrapped)는 줄마다 따로 보지 않고 한 구간으로 돌려준다.
+   * 구간은 앞에서부터 차례대로이고 겹치지 않는다.
    * @returns {Array<{ start: number, end: number, original: string, text: string, depth: number }>}
    */
   function findMatches(text, opts = AREA.body) {
@@ -281,10 +335,14 @@
     if (!text || text.length < opts.minLength) return out;
     const push = (start, original, decoded) =>
       out.push({ start, end: start + original.length, original, text: tidy(decoded.text, opts), depth: decoded.depth });
+    const wrapped = findWrapped(text, opts);
+    for (const w of wrapped) push(w.start, w.original, w.decoded);
+    const inWrapped = (start, end) => wrapped.some((w) => start < w.end && end > w.start);
     CANDIDATE.lastIndex = 0;
     let m;
     while ((m = CANDIDATE.exec(text)) !== null) {
       const original = m[0];
+      if (inWrapped(m.index, m.index + original.length)) continue;
       const decoded = decodeDeep(original, opts);
       if (decoded) {
         push(m.index, original, decoded);
@@ -303,6 +361,7 @@
         }
       }
     }
+    if (wrapped.length > 0) out.sort((a, b) => a.start - b.start);
     return out;
   }
 
