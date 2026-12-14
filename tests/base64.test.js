@@ -334,3 +334,54 @@ test.describe('16~23자 덩어리의 깨진 글자 결과 (isNoisy)', () => {
     assert.equal(only(token).text, 'Привет мир');
   });
 });
+
+test.describe('줄바꿈으로 나뉜 긴 Base64', () => {
+  const SENTENCE = '오늘은 날씨가 좋아서 공원에 산책을 다녀왔습니다. 정말 즐거운 하루였어요!';
+  const wrap = (token, width, sep = '\n') => token.match(new RegExp(`.{1,${width}}`, 'g')).join(sep);
+
+  test('76자마다 줄을 바꾼 문장(base64 명령의 기본 모양)을 통째로 푼다', () => {
+    const token = enc(SENTENCE);
+    const text = wrap(token, 76);
+    const m = only(text);
+    assert.equal(m.text, SENTENCE);
+    assert.equal(m.original, text);
+    assert.equal(m.start, 0);
+    assert.equal(m.end, text.length);
+  });
+
+  test('64자 줄(PEM 모양), 끝 줄바꿈, CRLF, 앞뒤 글도 받는다', () => {
+    const token = enc(SENTENCE);
+    assert.equal(only(`${wrap(token, 64)}\n`).text, SENTENCE);
+    assert.equal(only(wrap(token, 64, '\r\n')).text, SENTENCE);
+    const text = `원문:\n${wrap(token, 76)}\n끝`;
+    const m = only(text);
+    assert.equal(m.text, SENTENCE);
+    assert.equal(text.slice(m.start, m.end), wrap(token, 76));
+  });
+
+  test('여러 번 인코딩한 것도 끝까지 푼다', () => {
+    const m = only(wrap(enc(enc(SENTENCE)), 76));
+    assert.equal(m.text, SENTENCE);
+    assert.equal(m.depth, 2);
+  });
+
+  test('앞뒤의 다른 Base64 문장과 순서대로 나온다', () => {
+    const text = `${enc('첫 번째 문장입니다')}\n\n${wrap(enc(SENTENCE), 76)}\n\n${enc('마지막 문장입니다')}`;
+    const ms = findMatches(text);
+    assert.deepEqual(
+      ms.map((m) => m.text),
+      ['첫 번째 문장입니다', SENTENCE, '마지막 문장입니다'],
+    );
+    for (const m of ms) assert.equal(text.slice(m.start, m.end), m.original);
+  });
+
+  test('줄 너비가 고르지 않으면 이어 붙이지 않는다', () => {
+    const token = enc(SENTENCE);
+    const uneven = `${token.slice(0, 60)}\n${token.slice(60, 136)}\n${token.slice(136)}`;
+    assert.deepEqual(findMatches(uneven), []);
+  });
+
+  test('띄어쓰기로만 나뉜 덩어리는 이어 붙이지 않는다', () => {
+    assert.deepEqual(findMatches(wrap(enc(SENTENCE), 76, ' ')), []);
+  });
+});

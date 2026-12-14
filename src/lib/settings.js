@@ -39,10 +39,18 @@
     return normalize(raw);
   }
 
+  /**
+   * patch에 든 설정만 저장하고, 저장한 뒤의 설정 전체를 돌려준다.
+   * 전체를 다시 쓰면 저장 두 번이 겹칠 때(팝업에서 스위치를 빠르게 연달아 누를 때)
+   * 먼저 바꾼 값이 예전 값으로 덮이므로, 바뀐 키만 쓴다.
+   */
   async function save(patch) {
-    const next = normalize({ ...(await load()), ...patch });
-    await root.B64D.api.storageSet(next);
-    return next;
+    const src = patch && typeof patch === 'object' ? patch : {};
+    const valid = normalize(src);
+    const changed = {};
+    for (const k of Object.keys(DEFAULTS)) if (Object.hasOwn(src, k)) changed[k] = valid[k];
+    if (Object.keys(changed).length > 0) await root.B64D.api.storageSet(changed);
+    return load();
   }
 
   /** 설정이 바뀔 때마다 새 설정 전체로 cb를 부른다. */
