@@ -30,6 +30,21 @@ function postFixtureHtml() {
 let context;
 let extensionId;
 
+/** 로드된 확장의 ID. manifest에 서비스 워커가 없으므로 chrome://extensions의 developerPrivate API로 찾는다. */
+async function findExtension() {
+  const page = await context.newPage();
+  await page.goto('chrome://extensions/');
+  const extensions = await page.evaluate(() => chrome.developerPrivate.getExtensionsInfo());
+  await page.close();
+  const ours = extensions.find((e) => e.location === 'UNPACKED' && e.name === MANIFEST.name);
+  return { ours, names: extensions.map((e) => e.name) };
+}
+
+async function getExtensionId() {
+  if (!extensionId) extensionId = (await findExtension()).ours.id;
+  return extensionId;
+}
+
 test.beforeAll(async () => {
   context = await chromium.launchPersistentContext('', {
     headless: false,
@@ -55,21 +70,21 @@ test.afterAll(async () => {
 });
 
 test('확장이 로드되고 확장 ID로 팝업이 열린다', async () => {
-  // manifest에 서비스 워커가 없으므로 chrome://extensions의 developerPrivate API로 확장 ID를 찾는다.
-  const page = await context.newPage();
-  await page.goto('chrome://extensions/');
-  const extensions = await page.evaluate(() => chrome.developerPrivate.getExtensionsInfo());
-  const ours = extensions.find((e) => e.location === 'UNPACKED' && e.name === MANIFEST.name);
-  expect(ours, `로드된 확장: ${extensions.map((e) => e.name).join(', ')}`).toBeTruthy();
+  const { ours, names } = await findExtension();
+  expect(ours, `로드된 확장: ${names.join(', ')}`).toBeTruthy();
   expect(ours.state).toBe('ENABLED');
   expect(ours.version).toBe(MANIFEST.version);
   expect(ours.id).toMatch(/^[a-p]{32}$/);
   extensionId = ours.id;
 
   // 팝업 페이지가 확장 API로 manifest 버전을 읽어 표시한다.
+  const page = await context.newPage();
   await page.goto(`chrome-extension://${extensionId}/${MANIFEST.action.default_popup}`);
   await expect(page.locator('#version')).toHaveText(`v${MANIFEST.version}`);
   await expect(page.locator('#enabled')).toBeChecked();
+  // 디코딩 범위에 "댓글" 스위치가 있고 기본으로 켜져 있다
+  await expect(page.locator('label.row', { hasText: '게시물 아래 댓글' }).locator('.title')).toHaveText('댓글');
+  await expect(page.locator('input[data-key="areaComment"]')).toBeChecked();
   await page.close();
 });
 
@@ -107,10 +122,8 @@ test('게시물의 Base64 문장이 디코딩되어 보인다', async () => {
   // 확장 CSS(content.css)가 주입돼 강조선(inset box-shadow)이 그려진다
   await expect(ko).not.toHaveCSS('box-shadow', 'none');
 
-  // 일반 글과 댓글은 그대로
+  // 일반 글은 그대로
   await expect(page.locator('#p-none .b64d')).toHaveCount(0);
-  await expect(page.locator('#c1 .b64d')).toHaveCount(0);
-  await expect(page.locator('#c1')).toHaveText('댓글: 7JWI64WV7ZWY7IS47JqU');
 
   // 패딩을 뗀 짧은 작가 이름은 풀고, Base64가 아닌 이름은 그대로
   const names = page.locator('#p-names .b64d');
@@ -121,4 +134,137 @@ test('게시물의 Base64 문장이 디코딩되어 보인다', async () => {
   await expect(page.locator('#p-names')).toContainText('Blendy, Kaotaro12');
 
   await page.close();
+});
+
+test.describe('댓글', () => {
+  /** @type {import('@playwright/test').Page} */
+  let page;
+
+  test.beforeEach(async () => {
+    page = await context.newPage();
+    await page.goto(POST_URL);
+    await expect(page.locator('#c-text .b64d')).toHaveCount(1);
+  });
+
+  test.afterEach(async () => {
+    await page?.close();
+  });
+
+  test('기본 설정에서 댓글 문장·주소·여러 줄·답글이 풀린다', async () => {
+    await expect(page.locator('#c-text .b64d')).toHaveAttribute('data-b64d-decoded', '안녕하세요');
+    await expect(page.locator('#c-text')).toContainText('좋은 글 감사합니다');
+
+    const card = page.locator('#c-url .b64d-card');
+    await expect(card).toHaveAttribute('data-b64d-host', 'example.com');
+    await expect(card.locator('.b64d-url')).toHaveAttribute('href', 'https://example.com/comment');
+
+    // 76자마다 줄바꿈된 긴 Base64는 한 덩어리로
+    const multi = page.locator('#c-multi .b64d');
+    await expect(multi).toHaveCount(1);
+    await expect(multi).toHaveAttribute('data-b64d-decoded', /^이 댓글은 줄바꿈된 긴 Base64 예시입니다\..*보입니다\.$/);
+    await expect(page.locator('#c-multi')).toContainText('긴 글 올립니다');
+    await expect(page.locator('#c-multi')).toContainText('끝');
+
+    await expect(page.locator('#c-reply .b64d')).toHaveAttribute('data-b64d-decoded', '답글입니다');
+    await expect(page.locator('#c-edited .b64d')).toHaveAttribute('data-b64d-decoded', '고마워요');
+  });
+
+  test('닉네임·시간·수정됨·버튼·코네콘·입력창은 그대로', async () => {
+    // 댓글 내용 다섯 개(문장, 주소, 여러 줄, 답글, 수정한 댓글)만 풀린다
+    await expect(page.locator('#post-comment .b64d')).toHaveCount(5);
+    await expect(page.locator('#nick-b64')).toHaveText('TU9NTw');
+    await expect(page.locator('#comment-90002 a[aria-label="TU9NTw"]')).toHaveCount(1);
+    await expect(page.locator('#time-text')).toHaveText('59분 전');
+    await expect(page.locator('#edited-mark')).toHaveText('(3분 전 수정됨)');
+    for (const sel of ['#post-comment button', '#c-kcon', '#comment-input', '#comment-90002 .flex.min-h-6']) {
+      await expect(page.locator(`${sel} .b64d`)).toHaveCount(0);
+    }
+    await expect(page.locator('#comment-input')).toHaveValue('7JWI64WV7ZWY7IS47JqU');
+    await expect(page.locator('#post-comment button', { hasText: '댓글 쓰기' })).toHaveText('댓글 쓰기');
+  });
+
+  test('디코딩한 글자·카드 버튼을 눌러도 댓글 행의 클릭 처리로 퍼지지 않는다', async () => {
+    const row = page.locator('#row-text');
+    const rowUrl = page.locator('#row-url');
+    const rowReply = page.locator('#row-reply');
+
+    // 행의 다른 곳을 누르면 횟수가 는다(흉내 처리가 동작하는지 확인)
+    await page.locator('#time-text').click();
+    await expect(row).toHaveAttribute('data-row-clicks', '1');
+
+    // 디코딩한 글자를 누르면 원문 말풍선이 열리고, 행 횟수는 그대로
+    await page.locator('#c-text .b64d').click();
+    await expect(page.locator('.b64d-pop')).toBeVisible();
+    await expect(page.locator('.b64d-pop-raw')).toHaveText('7JWI64WV7ZWY7IS47JqU');
+    await expect(row).toHaveAttribute('data-row-clicks', '1');
+
+    // 다시 누르면 닫힌다
+    await page.locator('#c-text .b64d').click();
+    await expect(page.locator('.b64d-pop')).toHaveCount(0);
+    await expect(row).toHaveAttribute('data-row-clicks', '1');
+
+    // 답글도 같다
+    await page.locator('#c-reply .b64d').click();
+    await expect(page.locator('.b64d-pop')).toBeVisible();
+    await expect(rowReply).toHaveAttribute('data-row-clicks', '0');
+    await expect(row).toHaveAttribute('data-row-clicks', '1');
+
+    // 카드의 원문 보기·복사 버튼
+    const card = page.locator('#c-url .b64d-card');
+    await card.locator('.b64d-toggle').click();
+    await expect(card).toHaveAttribute('data-b64d-showing', 'original');
+    await card.locator('.b64d-copy').click();
+    await expect(rowUrl).toHaveAttribute('data-row-clicks', '0');
+
+    // 카드 링크: 행으로 퍼지지 않고, 링크의 기본 동작(열기)은 막지 않는다.
+    // 밖으로 나가지 않게 주소를 페이지 안 앵커로 바꾸고 클릭 이벤트를 직접 보낸다.
+    await card.locator('.b64d-toggle').click();
+    await expect(card).toHaveAttribute('data-b64d-showing', 'decoded');
+    const notPrevented = await card.locator('.b64d-url').evaluate((a) => {
+      a.removeAttribute('target');
+      a.setAttribute('href', '#card-link');
+      return a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    expect(notPrevented).toBe(true);
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#card-link');
+    await expect(rowUrl).toHaveAttribute('data-row-clicks', '0');
+  });
+
+  test('댓글 더 불러오기처럼 새로 그려진 댓글도 풀린다', async () => {
+    await page.evaluate(() => {
+      const c = document.getElementById('comment-90005').cloneNode(true);
+      c.id = 'comment-90007';
+      c.querySelector('#edited-mark').remove();
+      const body = c.querySelector('#c-edited');
+      body.id = 'c-late';
+      body.textContent = '나중에: 7IOI66GcIOuLrOumsCDrjJPquIDsnoXri4jri6Q=';
+      document.getElementById('comment-list').append(c);
+    });
+    await expect(page.locator('#c-late .b64d')).toHaveAttribute('data-b64d-decoded', '새로 달린 댓글입니다');
+  });
+
+  test('팝업에서 "댓글"을 끄면 열린 게시물의 댓글이 원문으로 돌아오고 본문은 그대로 풀려 있다', async () => {
+    const id = await getExtensionId();
+    const popup = await context.newPage();
+    await popup.goto(`chrome-extension://${id}/${MANIFEST.action.default_popup}`);
+    const toggle = popup.locator('input[data-key="areaComment"]');
+    await expect(toggle).toBeChecked();
+
+    try {
+      await popup.locator('label.row', { hasText: '게시물 아래 댓글' }).click();
+      await expect(toggle).not.toBeChecked();
+
+      await expect(page.locator('#post-comment .b64d')).toHaveCount(0);
+      await expect(page.locator('#c-text')).toHaveText('좋은 글 감사합니다 7JWI64WV7ZWY7IS47JqU');
+      await expect(page.locator('#c-url')).toHaveText('링크 aHR0cHM6Ly9leGFtcGxlLmNvbS9jb21tZW50');
+      await expect(page.locator('#p-ko .b64d')).toHaveAttribute('data-b64d-decoded', '안녕하세요');
+      await expect(page.locator('#post-article header h1 .b64d')).toHaveCount(2);
+    } finally {
+      // 다음 테스트를 위해 다시 켠다
+      if (!(await toggle.isChecked())) await popup.locator('label.row', { hasText: '게시물 아래 댓글' }).click();
+    }
+    await expect(toggle).toBeChecked();
+    await expect(page.locator('#c-text .b64d')).toHaveAttribute('data-b64d-decoded', '안녕하세요');
+    await popup.close();
+  });
 });

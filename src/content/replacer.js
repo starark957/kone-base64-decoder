@@ -214,6 +214,7 @@
       }
       const mid = node.splitText(m.start);
       const decorated = makeDecoded(m, { linkify: display.linkify, koneSameTab: display.koneSameTab, inLink });
+      if (display.isolateClicks) decorated.addEventListener('click', onIsolatedClick);
       mid.replaceWith(decorated);
       parts.push(decorated);
     }
@@ -377,40 +378,53 @@
     pop.el.style.top = `${top + scrollY}px`;
   }
 
+  /** 클릭 처리(원문 보기, 복사, 말풍선 닫기). 문서 전체 처리와 클릭을 가두는 요소가 함께 쓴다. */
+  function handleClick(e, doc = document) {
+    const target = e.target instanceof Element ? e.target : null;
+    if (!target) return;
+
+    const btn = target.closest(`.${CLS}-card .${CLS}-btn`);
+    if (btn) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (btn.classList.contains(`${CLS}-toggle`)) toggleCard(btn);
+      else copyCard(btn);
+      return;
+    }
+
+    if (pop && pop.el.contains(target)) {
+      const copy = target.closest(`.${CLS}-pop-copy`);
+      if (copy) {
+        e.preventDefault();
+        copyWithFeedback(copy, pop.anchor.dataset.b64dOriginal);
+      }
+      return; // 말풍선 안을 누른 것(글자 고르기 등)은 닫지 않는다
+    }
+
+    const span = target.closest(`.${CLS}[data-b64d-clickable]`);
+    if (!span) {
+      closePopover();
+      return;
+    }
+    const sel = doc.getSelection && doc.getSelection();
+    if (sel && !sel.isCollapsed) return; // 글자를 드래그해 고르는 중이면 열지 않는다
+    if (pop && pop.anchor === span) closePopover();
+    else openPopover(span);
+  }
+
+  /**
+   * 클릭을 가두는 영역(댓글)의 디코딩 요소에 다는 처리.
+   * 문서 전체 처리는 버블 단계 끝(document)에서 받아 댓글 행의 클릭 처리보다 늦으므로,
+   * 요소 자체에서 처리하고 바깥으로 퍼지지 않게 막는다. 링크의 기본 동작(주소 열기)은 막지 않는다.
+   */
+  function onIsolatedClick(e) {
+    handleClick(e);
+    e.stopPropagation();
+  }
+
   /** 문서 전체에 한 번만 다는 처리(원문 보기, 복사, 말풍선 닫기). */
   function installClickHandler(doc = document) {
-    doc.addEventListener('click', (e) => {
-      const target = e.target instanceof Element ? e.target : null;
-      if (!target) return;
-
-      const btn = target.closest(`.${CLS}-card .${CLS}-btn`);
-      if (btn) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (btn.classList.contains(`${CLS}-toggle`)) toggleCard(btn);
-        else copyCard(btn);
-        return;
-      }
-
-      if (pop && pop.el.contains(target)) {
-        const copy = target.closest(`.${CLS}-pop-copy`);
-        if (copy) {
-          e.preventDefault();
-          copyWithFeedback(copy, pop.anchor.dataset.b64dOriginal);
-        }
-        return; // 말풍선 안을 누른 것(글자 고르기 등)은 닫지 않는다
-      }
-
-      const span = target.closest(`.${CLS}[data-b64d-clickable]`);
-      if (!span) {
-        closePopover();
-        return;
-      }
-      const sel = doc.getSelection && doc.getSelection();
-      if (sel && !sel.isCollapsed) return; // 글자를 드래그해 고르는 중이면 열지 않는다
-      if (pop && pop.anchor === span) closePopover();
-      else openPopover(span);
-    });
+    doc.addEventListener('click', (e) => handleClick(e, doc));
 
     doc.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closePopover();

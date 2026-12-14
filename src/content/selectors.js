@@ -1,5 +1,5 @@
 // 코네 화면 구조에 의존하는 선택자. 코네가 구조를 바꾸면 이 파일만 고친다.
-// 2026-11-26 확인 기준.
+// 2026-11-26 확인 기준(댓글은 2026-12-14 확인).
 (function (root) {
   'use strict';
 
@@ -21,6 +21,13 @@
       'a[href*="/s/"] > span.line-clamp-1',
       'a[href*="/s/"] span.line-clamp-2.font-semibold',
     ].join(', '),
+    /**
+     * 게시물 댓글 내용(2026-12-14 확인).
+     * 댓글 하나가 [id^="comment-"] 블록이고, 내용은 .max-w-full 바로 아래 whitespace-pre-wrap div의 글자다.
+     * 닉네임·시간·(수정됨)·버튼은 다른 줄에 있어 고르지 않고, 코네콘 댓글은 이 div가 없다(이미지 블록).
+     * 답글(대댓글)도 같은 구조로 안쪽에 들어간다고 보고 깊이를 제한하지 않는다(실제 답글 구조는 미확인).
+     */
+    comment: '#post-comment [id^="comment-"] .max-w-full > div.whitespace-pre-wrap',
     /** 처리하지 않을 요소 */
     skip: 'script, style, noscript, textarea, input, [contenteditable="true"]',
   });
