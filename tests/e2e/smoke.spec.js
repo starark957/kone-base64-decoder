@@ -15,6 +15,36 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
 const POST_URL = 'https://kone.gg/s/e2e/smoke-post';
 
+/** 이슈 #26 예시 원문: 76자 줄 4개. 첫 줄과 마지막 줄만 혼자 풀린다(fixture의 #p-split-*, #c-split 등). */
+const SPLIT_LINES = [
+  '7J20IOuMk+q4gOydgCDspITrsJTqv4jrkJwg6ri0IEJhc2U2NCDtmZXsnbjsmqnsnoXri4jri6Qu',
+  'IOyXrOufrCDspITroZwg64KY64mcIOuNqeyWtOumrOulvCDtlZjrgpjroZwg7J207Ja0IOu2meyX',
+  'rCDtkoAg7IiYIOyeiOuKlOyngCDrtIXri4jri6QuIOqwgOyatOuNsCDspITsnYAg7Zi87J6Q7ISc',
+  'IO2SgOumrOyngCDslYrsirXri4jri6QuIOyEseqzteyeheuLiOuLpC4=',
+];
+const SPLIT_TEXT =
+  '이 댓글은 줄바꿈된 긴 Base64 확인용입니다. 여러 줄로 나뉜 덩어리를 하나로 이어 붙여 풀 수 있는지 봅니다. 가운데 줄은 혼자서 풀리지 않습니다. 성공입니다.';
+/** 첫 줄·마지막 줄만 혼자 풀었을 때의 결과(잇지 않는 경우) */
+const SPLIT_FIRST_ALONE = '이 댓글은 줄바꿈된 긴 Base64 확인용입니다.';
+const SPLIT_LAST_ALONE = '풀리지 않습니다. 성공입니다.';
+/** fixture #c-multi의 원문(76자 줄 3개, 어느 줄도 혼자 풀리지 않음)과 이어 붙여 푼 결과 */
+const MULTI_LINES = [
+  '7J20IOuMk+q4gOydgCDspITrsJTqv4jrkJwg6ri0IEJhc2U2NCDsmIjsi5zsnoXri4jri6QuIOuM',
+  'k+q4gCDsubjsl5Ag67aZ7JesIOuEo+ycvOuptCDsnbztnZTsl6zshK8g6riA7J6Q66eI64ukIOyk',
+  'hOydtCDrsJTrgIzslrQg7Jes65+sIOykhOuhnCDrs7TsnoXri4jri6Qu',
+];
+const MULTI_TEXT =
+  '이 댓글은 줄바꿈된 긴 Base64 예시입니다. 댓글 칸에 붙여 넣으면 일흔여섯 글자마다 줄이 바뀌어 여러 줄로 보입니다.';
+/**
+ * 2줄짜리 Base64(fixture의 #p-two-*, #c-two): 예시 문장을 Base64로 만들어 76자마다 나눈 것.
+ * 76자 줄 하나 + 40자 마지막 줄이라 넓은 줄이 하나뿐이고, 두 줄 모두 혼자서는 풀리지 않는다.
+ */
+const TWO_LINES = [
+  '65GQIOykhOuhnCDrgpjriZjripQg7KGw6riIIOynp+ydgCDrrLjsnqXsnoXri4jri6QuIOydtCDs',
+  'oJXrj4Qg6ri47J2064qUIO2dlO2VqeuLiOuLpC4=',
+];
+const TWO_TEXT = '두 줄로 나뉘는 조금 짧은 문장입니다. 이 정도 길이는 흔합니다.';
+
 /**
  * fixture 게시물 페이지에서 가짜 chrome API·콘텐츠 스크립트를 직접 불러오는 부분을 뺀다.
  * 이 테스트에서는 실제 확장이 콘텐츠 스크립트와 CSS를 주입한다.
@@ -29,6 +59,21 @@ function postFixtureHtml() {
 /** @type {import('@playwright/test').BrowserContext} */
 let context;
 let extensionId;
+
+/** 로드된 확장의 ID. manifest에 서비스 워커가 없으므로 chrome://extensions의 developerPrivate API로 찾는다. */
+async function findExtension() {
+  const page = await context.newPage();
+  await page.goto('chrome://extensions/');
+  const extensions = await page.evaluate(() => chrome.developerPrivate.getExtensionsInfo());
+  await page.close();
+  const ours = extensions.find((e) => e.location === 'UNPACKED' && e.name === MANIFEST.name);
+  return { ours, names: extensions.map((e) => e.name) };
+}
+
+async function getExtensionId() {
+  if (!extensionId) extensionId = (await findExtension()).ours.id;
+  return extensionId;
+}
 
 test.beforeAll(async () => {
   context = await chromium.launchPersistentContext('', {
@@ -55,21 +100,27 @@ test.afterAll(async () => {
 });
 
 test('확장이 로드되고 확장 ID로 팝업이 열린다', async () => {
-  // manifest에 서비스 워커가 없으므로 chrome://extensions의 developerPrivate API로 확장 ID를 찾는다.
-  const page = await context.newPage();
-  await page.goto('chrome://extensions/');
-  const extensions = await page.evaluate(() => chrome.developerPrivate.getExtensionsInfo());
-  const ours = extensions.find((e) => e.location === 'UNPACKED' && e.name === MANIFEST.name);
-  expect(ours, `로드된 확장: ${extensions.map((e) => e.name).join(', ')}`).toBeTruthy();
+  const { ours, names } = await findExtension();
+  expect(ours, `로드된 확장: ${names.join(', ')}`).toBeTruthy();
   expect(ours.state).toBe('ENABLED');
   expect(ours.version).toBe(MANIFEST.version);
   expect(ours.id).toMatch(/^[a-p]{32}$/);
   extensionId = ours.id;
 
   // 팝업 페이지가 확장 API로 manifest 버전을 읽어 표시한다.
+  const page = await context.newPage();
   await page.goto(`chrome-extension://${extensionId}/${MANIFEST.action.default_popup}`);
   await expect(page.locator('#version')).toHaveText(`v${MANIFEST.version}`);
   await expect(page.locator('#enabled')).toBeChecked();
+  // 자동 디코딩에는 설명 줄이 없다
+  await expect(page.locator('.main-toggle .desc')).toHaveCount(0);
+  // 디코딩 범위: 게시물 제목 → 게시물 본문 → 게시물 댓글 → 글 목록 순서이고, 댓글은 기본으로 켜져 있다
+  await expect(page.locator('.list').first().locator('label.row .title')).toHaveText(['게시물 제목', '게시물 본문', '게시물 댓글', '글 목록']);
+  await expect(page.locator('.list').first().locator('input[data-key]')).toHaveCount(4);
+  const keys = await page.locator('.list').first().locator('input[data-key]').evaluateAll((els) => els.map((e) => e.dataset.key));
+  expect(keys).toEqual(['areaTitle', 'areaBody', 'areaComment', 'areaList']);
+  await expect(page.locator('label.row', { hasText: '글 목록' }).locator('.desc')).toHaveText('게시판, 검색, 홈 화면, 프로필의 글 제목');
+  await expect(page.locator('input[data-key="areaComment"]')).toBeChecked();
   await page.close();
 });
 
@@ -107,10 +158,8 @@ test('게시물의 Base64 문장이 디코딩되어 보인다', async () => {
   // 확장 CSS(content.css)가 주입돼 강조선(inset box-shadow)이 그려진다
   await expect(ko).not.toHaveCSS('box-shadow', 'none');
 
-  // 일반 글과 댓글은 그대로
+  // 일반 글은 그대로
   await expect(page.locator('#p-none .b64d')).toHaveCount(0);
-  await expect(page.locator('#c1 .b64d')).toHaveCount(0);
-  await expect(page.locator('#c1')).toHaveText('댓글: 7JWI64WV7ZWY7IS47JqU');
 
   // 패딩을 뗀 짧은 작가 이름은 풀고, Base64가 아닌 이름은 그대로
   const names = page.locator('#p-names .b64d');
@@ -121,4 +170,336 @@ test('게시물의 Base64 문장이 디코딩되어 보인다', async () => {
   await expect(page.locator('#p-names')).toContainText('Blendy, Kaotaro12');
 
   await page.close();
+});
+
+test.describe('댓글', () => {
+  /** @type {import('@playwright/test').Page} */
+  let page;
+
+  test.beforeEach(async () => {
+    page = await context.newPage();
+    await page.goto(POST_URL);
+    await expect(page.locator('#c-text .b64d')).toHaveCount(1);
+  });
+
+  test.afterEach(async () => {
+    await page?.close();
+  });
+
+  test('기본 설정에서 댓글 문장·주소·답글이 풀리고, 줄마다 텍스트 노드로 나뉜 여러 줄 Base64는 한 덩어리로 풀린다', async () => {
+    await expect(page.locator('#c-text .b64d')).toHaveAttribute('data-b64d-decoded', '안녕하세요');
+    await expect(page.locator('#c-text')).toContainText('좋은 글 감사합니다');
+
+    const card = page.locator('#c-url .b64d-card');
+    await expect(card).toHaveAttribute('data-b64d-host', 'example.com');
+    await expect(card.locator('.b64d-url')).toHaveAttribute('href', 'https://example.com/comment');
+
+    // 여러 줄 댓글: 실제 코네처럼 줄마다 별도 텍스트 노드(사이에 주석 노드와 "\n" 텍스트 노드)로 그려진다.
+    // 기대값 변경(이슈 #26): 예전에는 줄마다 노드가 나뉘어 한 덩어리로 풀리지 않는 것이 한계였고(세 줄 모두 원문 그대로),
+    // 이제는 줄을 이어 붙여 첫 줄 자리에 결과 하나로 푼다. 나머지 줄과 줄 사이 "\n" 노드는 비워 빈 줄이 남지 않는다.
+    const multi = page.locator('#c-multi .b64d');
+    await expect(multi).toHaveCount(1);
+    await expect(multi).toHaveAttribute('data-b64d-decoded', MULTI_TEXT);
+    await expect(multi).toHaveAttribute('data-b64d-original', MULTI_LINES.join('\n'));
+    expect(await page.locator('#c-multi').evaluate((div) => div.textContent)).toBe(`긴 글 올립니다\n${MULTI_TEXT}\n끝`);
+
+    await expect(page.locator('#c-reply .b64d')).toHaveAttribute('data-b64d-decoded', '답글입니다');
+    await expect(page.locator('#c-edited .b64d')).toHaveAttribute('data-b64d-decoded', '고마워요');
+  });
+
+  test('닉네임·시간·수정됨·버튼·코네콘·입력창은 그대로', async () => {
+    // 기대값 변경(이슈 #26): 예전에는 4개(문장, 주소, 답글, 수정한 댓글)였다. 여러 줄 댓글이 한 덩어리로 풀리고
+    // fixture에 여러 줄 댓글들이 늘어 8개다: 위 4개 + #c-multi 묶음 1 + #c-split 묶음 1
+    // + 서로 다른 두 댓글에 나뉜 줄(#c-cross-a 첫 줄, #c-cross-b 마지막 줄이 각자 풀림) 2.
+    // 기대값 변경(PR #27 검토): 8 → 9. 2줄짜리 Base64 댓글(#c-two)을 fixture에 더했고, 넓은 줄 후보 기준을
+    // 1개로 낮춰 이 댓글이 묶음 1개로 풀린다.
+    await expect(page.locator('#post-comment .b64d')).toHaveCount(9);
+    await expect(page.locator('#nick-b64')).toHaveText('TU9NTw');
+    await expect(page.locator('#comment-90002 a[aria-label="TU9NTw"]')).toHaveCount(1);
+    await expect(page.locator('#time-text')).toHaveText('59분 전');
+    await expect(page.locator('#edited-mark')).toHaveText('(3분 전 수정됨)');
+    for (const sel of ['#post-comment button', '#c-kcon', '#comment-input', '#comment-90002 .flex.min-h-6']) {
+      await expect(page.locator(`${sel} .b64d`)).toHaveCount(0);
+    }
+    await expect(page.locator('#comment-input')).toHaveValue('7JWI64WV7ZWY7IS47JqU');
+    await expect(page.locator('#post-comment button', { hasText: '댓글 쓰기' })).toHaveText('댓글 쓰기');
+  });
+
+  test('디코딩한 글자·카드 버튼을 눌러도 댓글 행의 클릭 처리로 퍼지지 않는다', async () => {
+    const row = page.locator('#row-text');
+    const rowUrl = page.locator('#row-url');
+    const rowReply = page.locator('#row-reply');
+
+    // 행의 다른 곳을 누르면 횟수가 는다(흉내 처리가 동작하는지 확인)
+    await page.locator('#time-text').click();
+    await expect(row).toHaveAttribute('data-row-clicks', '1');
+
+    // 디코딩한 글자를 누르면 원문 말풍선이 열리고, 행 횟수는 그대로
+    await page.locator('#c-text .b64d').click();
+    await expect(page.locator('.b64d-pop')).toBeVisible();
+    await expect(page.locator('.b64d-pop-raw')).toHaveText('7JWI64WV7ZWY7IS47JqU');
+    await expect(row).toHaveAttribute('data-row-clicks', '1');
+
+    // 다시 누르면 닫힌다
+    await page.locator('#c-text .b64d').click();
+    await expect(page.locator('.b64d-pop')).toHaveCount(0);
+    await expect(row).toHaveAttribute('data-row-clicks', '1');
+
+    // 답글도 같다
+    await page.locator('#c-reply .b64d').click();
+    await expect(page.locator('.b64d-pop')).toBeVisible();
+    await expect(rowReply).toHaveAttribute('data-row-clicks', '0');
+    await expect(row).toHaveAttribute('data-row-clicks', '1');
+
+    // 카드의 원문 보기·복사 버튼
+    const card = page.locator('#c-url .b64d-card');
+    await card.locator('.b64d-toggle').click();
+    await expect(card).toHaveAttribute('data-b64d-showing', 'original');
+    await card.locator('.b64d-copy').click();
+    await expect(rowUrl).toHaveAttribute('data-row-clicks', '0');
+
+    // 카드 링크: 행으로 퍼지지 않고, 링크의 기본 동작(열기)은 막지 않는다.
+    // 밖으로 나가지 않게 주소를 페이지 안 앵커로 바꾸고 클릭 이벤트를 직접 보낸다.
+    await card.locator('.b64d-toggle').click();
+    await expect(card).toHaveAttribute('data-b64d-showing', 'decoded');
+    const notPrevented = await card.locator('.b64d-url').evaluate((a) => {
+      a.removeAttribute('target');
+      a.setAttribute('href', '#card-link');
+      return a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    expect(notPrevented).toBe(true);
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#card-link');
+    await expect(rowUrl).toHaveAttribute('data-row-clicks', '0');
+  });
+
+  test('댓글 더 불러오기처럼 새로 그려진 댓글도 풀린다', async () => {
+    await page.evaluate(() => {
+      const c = document.getElementById('comment-90005').cloneNode(true);
+      c.id = 'comment-90007';
+      c.querySelector('#edited-mark').remove();
+      const body = c.querySelector('#c-edited');
+      body.id = 'c-late';
+      body.textContent = '나중에: 7IOI66GcIOuLrOumsCDrjJPquIDsnoXri4jri6Q=';
+      document.getElementById('comment-list').append(c);
+    });
+    await expect(page.locator('#c-late .b64d')).toHaveAttribute('data-b64d-decoded', '새로 달린 댓글입니다');
+  });
+
+  test('팝업에서 "댓글"을 끄면 열린 게시물의 댓글이 원문으로 돌아오고 본문은 그대로 풀려 있다', async () => {
+    const id = await getExtensionId();
+    const popup = await context.newPage();
+    await popup.goto(`chrome-extension://${id}/${MANIFEST.action.default_popup}`);
+    const toggle = popup.locator('input[data-key="areaComment"]');
+    await expect(toggle).toBeChecked();
+
+    try {
+      await popup.locator('label.row', { hasText: '게시물 댓글' }).click();
+      await expect(toggle).not.toBeChecked();
+
+      await expect(page.locator('#post-comment .b64d')).toHaveCount(0);
+      await expect(page.locator('#c-text')).toHaveText('좋은 글 감사합니다 7JWI64WV7ZWY7IS47JqU');
+      await expect(page.locator('#c-url')).toHaveText('링크 aHR0cHM6Ly9leGFtcGxlLmNvbS9jb21tZW50');
+      // 여러 줄 댓글 묶음도 원래 줄로 돌아온다
+      expect(await page.locator('#c-multi').evaluate((div) => div.textContent)).toBe(
+        `긴 글 올립니다\n${MULTI_LINES.join('\n')}\n끝`,
+      );
+      await expect(page.locator('#p-split-1 .b64d')).toHaveAttribute('data-b64d-decoded', SPLIT_TEXT);
+      await expect(page.locator('#p-ko .b64d')).toHaveAttribute('data-b64d-decoded', '안녕하세요');
+      await expect(page.locator('#post-article header h1 .b64d')).toHaveCount(2);
+    } finally {
+      // 다음 테스트를 위해 다시 켠다
+      if (!(await toggle.isChecked())) await popup.locator('label.row', { hasText: '게시물 댓글' }).click();
+    }
+    await expect(toggle).toBeChecked();
+    await expect(page.locator('#c-text .b64d')).toHaveAttribute('data-b64d-decoded', '안녕하세요');
+    await popup.close();
+  });
+});
+
+// 이슈 #26: 코네는 여러 줄 Base64를 줄마다 다른 노드로 그린다(본문은 줄마다 <p>, 댓글은 줄마다 텍스트 노드).
+// 줄을 이어 붙여 첫 Base64 줄 자리에 결과 하나로 풀고, 프레임워크 노드는 지우거나 옮기지 않는다.
+test.describe('여러 노드에 나뉜 Base64', () => {
+  /** @type {import('@playwright/test').Page} */
+  let page;
+
+  /** 처리 전에 잡아 둔 노드 참조(페이지 쪽 window.__b64dRefs)가 모두 문서에 붙어 있는지 */
+  const refsConnected = () =>
+    page.evaluate(() => {
+      const r = window.__b64dRefs;
+      const all = [...r.body.flatMap((x) => [x.p, ...x.children.map((c) => c.node)]), ...r.comment, ...r.multi].map((c) => c.node || c);
+      return all.length > 0 && all.every((n) => n.isConnected);
+    });
+
+  /** 처리 전 노드 구조·내용과 지금이 같은지. 다른 곳을 문장으로 돌려준다(같으면 빈 배열). */
+  const diffFromOriginal = () =>
+    page.evaluate(() => {
+      const r = window.__b64dRefs;
+      const out = [];
+      const same = (parent, list, name) => {
+        const now = [...parent.childNodes];
+        if (now.length !== list.length || now.some((n, i) => n !== list[i].node)) out.push(`${name}: 자식 노드 구조가 다름`);
+        list.forEach((c, i) => {
+          if (c.data !== null && c.node.data !== c.data) out.push(`${name}[${i}]: ${JSON.stringify(c.node.data)}`);
+        });
+      };
+      for (const x of r.body) {
+        same(x.p, x.children, x.p.id);
+        if (x.p.hasAttribute('data-b64d-hidden')) out.push(`${x.p.id}: 숨김 속성이 남음`);
+      }
+      same(document.getElementById('c-split'), r.comment, 'c-split');
+      same(document.getElementById('c-multi'), r.multi, 'c-multi');
+      return out;
+    });
+
+  test.beforeEach(async () => {
+    page = await context.newPage();
+    // 확장이 처리하기 전(DOMContentLoaded)에 프레임워크가 들고 있을 노드 참조와 내용을 잡아 둔다.
+    // 콘텐츠 스크립트는 load 뒤에 설정을 읽고 나서 처리를 시작한다.
+    await page.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => {
+        const snap = (el) => [...el.childNodes].map((node) => ({ node, data: node.nodeType === Node.TEXT_NODE ? node.data : null }));
+        window.__b64dRefs = {
+          body: [...document.querySelectorAll('[id^="p-split-"]')].map((p) => ({ p, children: snap(p) })),
+          comment: snap(document.getElementById('c-split')),
+          multi: snap(document.getElementById('c-multi')),
+        };
+      });
+    });
+    await page.goto(POST_URL);
+    await expect(page.locator('#c-split .b64d')).toHaveCount(1);
+  });
+
+  test.afterEach(async () => {
+    await page?.close();
+  });
+
+  test('본문: 줄마다 <p>로 나뉜 Base64가 첫 줄 자리에 한 덩어리로 풀리고 나머지 줄은 숨는다', async () => {
+    const results = page.locator('[id^="p-split-"] .b64d');
+    await expect(results).toHaveCount(1);
+    const result = page.locator('#p-split-1 .b64d');
+    await expect(result).toHaveAttribute('data-b64d-decoded', SPLIT_TEXT);
+    await expect(result).toHaveAttribute('data-b64d-original', SPLIT_LINES.join('\n'));
+    await expect(result).toBeVisible();
+    for (const id of ['#p-split-2', '#p-split-3', '#p-split-4']) {
+      await expect(page.locator(id)).toHaveAttribute('data-b64d-hidden', '');
+      await expect(page.locator(id)).toBeHidden();
+    }
+    await expect(page.locator('#p-split-before')).toBeVisible();
+    await expect(page.locator('#p-split-before')).toHaveText('아래는 줄바꿈된 긴 Base64입니다');
+    await expect(page.locator('#p-split-after')).toBeVisible();
+    await expect(page.locator('#p-split-after')).toHaveText('본문 끝 문단');
+    expect(await refsConnected()).toBe(true);
+  });
+
+  test('댓글: 줄마다 텍스트 노드로 나뉜 Base64가 한 덩어리로 풀리고 빈 줄이 남지 않는다', async () => {
+    const result = page.locator('#c-split .b64d');
+    await expect(result).toHaveCount(1);
+    await expect(result).toHaveAttribute('data-b64d-decoded', SPLIT_TEXT);
+    await expect(result).toHaveAttribute('data-b64d-original', SPLIT_LINES.join('\n'));
+    // 앞뒤 글은 보이고, 나머지 줄과 줄 사이 "\n" 노드는 비워져 빈 줄이 없다
+    const text = await page.locator('#c-split').evaluate((div) => div.textContent);
+    expect(text).toBe(`긴 글 올립니다\n${SPLIT_TEXT}\n끝`);
+    await expect(page.locator('#c-split')).toContainText('긴 글 올립니다');
+    await expect(page.locator('#c-split')).toContainText('끝');
+    expect(await refsConnected()).toBe(true);
+  });
+
+  test('2줄짜리(76자 + 40자, 두 줄 모두 혼자서는 안 풀림)도 본문·댓글에서 한 덩어리로 풀린다', async () => {
+    // 본문: 첫 줄 자리에 결과 하나, 둘째 <p>는 숨는다. 앞뒤 보통 문단은 그대로 보인다.
+    await expect(page.locator('[id^="p-two-"] .b64d')).toHaveCount(1);
+    const body = page.locator('#p-two-1 .b64d');
+    await expect(body).toHaveAttribute('data-b64d-decoded', TWO_TEXT);
+    await expect(body).toHaveAttribute('data-b64d-original', TWO_LINES.join('\n'));
+    await expect(body).toBeVisible();
+    await expect(page.locator('#p-two-2')).toHaveAttribute('data-b64d-hidden', '');
+    await expect(page.locator('#p-two-2')).toBeHidden();
+    await expect(page.locator('#p-two-before')).toBeVisible();
+    await expect(page.locator('#p-two-before')).toHaveText('짧은 문장도 두 줄로 나뉩니다');
+    await expect(page.locator('#p-two-after')).toBeVisible();
+    await expect(page.locator('#p-two-after')).toHaveText('두 줄 예시 끝');
+
+    // 댓글: 결과 하나, 둘째 줄과 줄 사이 "\n" 노드는 비워져 빈 줄이 남지 않는다.
+    const comment = page.locator('#c-two .b64d');
+    await expect(comment).toHaveCount(1);
+    await expect(comment).toHaveAttribute('data-b64d-decoded', TWO_TEXT);
+    await expect(comment).toHaveAttribute('data-b64d-original', TWO_LINES.join('\n'));
+    const text = await page.locator('#c-two').evaluate((div) => div.textContent);
+    expect(text).toBe(`짧은 두 줄 올립니다\n${TWO_TEXT}\n끝`);
+  });
+
+  test('댓글 묶음 결과를 눌러도 댓글 행 클릭으로 퍼지지 않고, 말풍선에 줄바꿈을 포함한 원문이 나온다', async () => {
+    const row = page.locator('#row-split');
+    await page.locator('#c-split .b64d').click();
+    await expect(page.locator('.b64d-pop')).toBeVisible();
+    expect(await page.locator('.b64d-pop-raw').evaluate((el) => el.textContent)).toBe(SPLIT_LINES.join('\n'));
+    await expect(row).toHaveAttribute('data-row-clicks', '0');
+    await page.locator('#c-split .b64d').click();
+    await expect(page.locator('.b64d-pop')).toHaveCount(0);
+    await expect(row).toHaveAttribute('data-row-clicks', '0');
+  });
+
+  test('팝업에서 끄면 원래 텍스트·노드 구조로 돌아오고, 다시 켜면 다시 풀린다', async () => {
+    const id = await getExtensionId();
+    const popup = await context.newPage();
+    await popup.goto(`chrome-extension://${id}/${MANIFEST.action.default_popup}`);
+    const toggle = popup.locator('#enabled');
+    await expect(toggle).toBeChecked();
+    try {
+      await popup.locator('label.main-toggle').click();
+      await expect(toggle).not.toBeChecked();
+      await expect(page.locator('.b64d')).toHaveCount(0);
+      await expect(page.locator('[data-b64d-hidden]')).toHaveCount(0);
+      expect(await diffFromOriginal()).toEqual([]);
+      expect(await refsConnected()).toBe(true);
+    } finally {
+      if (!(await toggle.isChecked())) await popup.locator('label.main-toggle').click();
+    }
+    await expect(toggle).toBeChecked();
+    await expect(page.locator('#c-split .b64d')).toHaveAttribute('data-b64d-decoded', SPLIT_TEXT);
+    await expect(page.locator('#p-split-1 .b64d')).toHaveAttribute('data-b64d-decoded', SPLIT_TEXT);
+    await expect(page.locator('#c-multi .b64d')).toHaveAttribute('data-b64d-decoded', MULTI_TEXT);
+    expect(await refsConnected()).toBe(true);
+    await popup.close();
+  });
+
+  test('프레임워크가 줄 노드 하나의 내용을 바꾸면 묶음이 되돌려지고 남은 결과가 없다', async () => {
+    await expect(page.locator('#c-multi .b64d')).toHaveCount(1);
+    // fixture의 "여러 줄 댓글의 줄 하나 바꾸기" 버튼과 같은 동작(E2E에서는 fixture 스크립트를 빼므로 직접 바꾼다).
+    // #c-multi 텍스트 노드 순서: 글, "\n", 줄1, "\n", 줄2, "\n", 줄3, "\n", 끝. 줄2(지금은 비워진 노드)를 바꾼다.
+    await page.evaluate(() => {
+      window.__b64dRefs.multi.filter((c) => c.data !== null)[4].node.data = '이 줄은 프레임워크가 다시 그렸습니다';
+    });
+    // #c-multi는 어느 줄도 혼자 풀리지 않으므로 되돌린 뒤에는 결과가 하나도 없다
+    await expect(page.locator('#c-multi .b64d')).toHaveCount(0);
+    const texts = await page.evaluate(() =>
+      window.__b64dRefs.multi.filter((c) => c.data !== null).map((c) => [c.node.isConnected, c.node.data, c.data]));
+    texts.forEach(([connected, now, before], i) => {
+      expect(connected).toBe(true);
+      // 바뀐 노드는 프레임워크 값을 유지하고(덮어쓰지 않음), 나머지는 원래 내용으로 돌아온다
+      expect(now).toBe(i === 4 ? '이 줄은 프레임워크가 다시 그렸습니다' : before);
+    });
+    // 다른 묶음은 그대로
+    await expect(page.locator('#c-split .b64d')).toHaveAttribute('data-b64d-decoded', SPLIT_TEXT);
+  });
+
+  test('잇지 않는 경우는 지금처럼 줄마다 따로 풀리거나 원문 그대로다', async () => {
+    // 줄마다 따로 쓴 Base64 문장(64자, 각자 풀림)이 이어진 <p>
+    await expect(page.locator('#p-each-1 .b64d')).toHaveAttribute('data-b64d-decoded', '가나다라마바사아자차카타파하가나');
+    await expect(page.locator('#p-each-2 .b64d')).toHaveAttribute('data-b64d-decoded', '하파타카차자아사바마라다나가하파');
+
+    // 빈 <p>가 끼인 넓은 줄: 혼자 풀리는 첫 줄·마지막 줄만 따로 풀리고 가운데 줄은 원문 그대로, 숨김 없음
+    await expect(page.locator('#p-gap-1 .b64d')).toHaveAttribute('data-b64d-decoded', SPLIT_FIRST_ALONE);
+    await expect(page.locator('#p-gap-4 .b64d')).toHaveAttribute('data-b64d-decoded', SPLIT_LAST_ALONE);
+    await expect(page.locator('#p-gap-2')).toHaveText(SPLIT_LINES[1]);
+    await expect(page.locator('#p-gap-3')).toHaveText(SPLIT_LINES[2]);
+    await expect(page.locator('[id^="p-gap-"][data-b64d-hidden], [id^="p-each-"][data-b64d-hidden]')).toHaveCount(0);
+
+    // 서로 다른 두 댓글에 나뉜 줄은 잇지 않는다
+    await expect(page.locator('#c-cross-a .b64d')).toHaveCount(1);
+    await expect(page.locator('#c-cross-a .b64d')).toHaveAttribute('data-b64d-decoded', SPLIT_FIRST_ALONE);
+    await expect(page.locator('#c-cross-a')).toContainText(SPLIT_LINES[1]);
+    await expect(page.locator('#c-cross-b .b64d')).toHaveCount(1);
+    await expect(page.locator('#c-cross-b .b64d')).toHaveAttribute('data-b64d-decoded', SPLIT_LAST_ALONE);
+    await expect(page.locator('#c-cross-b')).toContainText(SPLIT_LINES[2]);
+  });
 });

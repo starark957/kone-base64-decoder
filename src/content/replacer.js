@@ -21,11 +21,35 @@
    */
   let checked = new WeakMap();
 
+  /**
+   * 여러 노드에 나뉜 Base64 묶음(이슈 #26). 프레임워크(Svelte·tiptap)가 들고 있는 노드는 지우거나 옮기지 않고
+   * 내용(data)만 바꾸며, <p>에는 숨김 속성만 단다. 되돌릴 수 있게 묶음마다 다음을 기록한다.
+   * - result: 첫 Base64 줄 자리에 넣은 결과 요소(.b64d)
+   * - entries: [{ node, before, after }] 내용을 바꾼 텍스트 노드와 바꾸기 전·후 내용
+   * - hidden: 숨김 속성을 단 <p>
+   */
+  const bundles = new Set();
+  /** 묶음에 든 텍스트 노드 → 묶음. 이 노드들은 decorateTextNode로 따로 풀지 않는다. */
+  const bundled = new Map();
+
+  /** 비게 된 본문 <p>에 다는 숨김 속성(content.css에서 display: none) */
+  const HIDDEN_ATTR = 'data-b64d-hidden';
+  /**
+   * 넓은 줄 후보: Base64 글자로만 된 MIN_WRAP_WIDTH자 이상 줄을 가진 노드.
+   * 영역의 새 노드 중 후보가 MIN_WIDE_NODES개 이상일 때만 이어 붙인 문자열을 만든다(보통 글에서는 추가 비용이 거의 없게).
+   * 1개로 둔다: "64자 이상 줄 하나 + 짧은 마지막 줄"인 2줄짜리 Base64(한글 약 20~37자 문장)는 넓은 줄이 하나뿐이다.
+   */
+  const WIDE_LINE = new RegExp(`[A-Za-z0-9+/_-]{${base64.MIN_WRAP_WIDTH}}`);
+  const MIN_WIDE_NODES = 1;
+  /** 잇는 데 필요한 최소 노드 수. 새로 검사하는 노드가 이보다 적으면 잇지 않는다. */
+  const MIN_JOIN_NODES = 2;
+
   /** 처리해도 되는 텍스트 노드만 모은다. */
   function collectTextNodes(scope, skipSelector) {
     const out = [];
     const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
+        if (bundled.has(node)) return NodeFilter.FILTER_REJECT;
         if (checked.get(node) === node.data) return NodeFilter.FILTER_REJECT;
         if (!node.data || node.data.trim().length < 2) return NodeFilter.FILTER_REJECT;
         const parent = node.parentElement;
@@ -214,6 +238,7 @@
       }
       const mid = node.splitText(m.start);
       const decorated = makeDecoded(m, { linkify: display.linkify, koneSameTab: display.koneSameTab, inLink });
+      if (display.isolateClicks) decorated.addEventListener('click', onIsolatedClick);
       mid.replaceWith(decorated);
       parts.push(decorated);
     }
@@ -222,10 +247,199 @@
     return matches.length;
   }
 
-  /** 프레임워크가 내용을 바꾼 원래 노드의 예전 뒷부분을 걷어낸다. 걷어낸 개수를 돌려준다. */
+  /** 본문의 줄 단위: 텍스트(와 주석)만 담은 <p> */
+  function isTextParagraph(node) {
+    if (node.nodeType !== Node.ELEMENT_NODE || node.tagName !== 'P') return false;
+    for (const c of node.childNodes) {
+      if (c.nodeType !== Node.TEXT_NODE && c.nodeType !== Node.COMMENT_NODE) return false;
+    }
+    return true;
+  }
+
+  /** 형제 <p> 사이에 있어도 묶음을 끊지 않는 노드: 주석, 공백뿐인 텍스트 */
+  function isGap(node) {
+    return node.nodeType === Node.COMMENT_NODE || (node.nodeType === Node.TEXT_NODE && node.data.trim() === '');
+  }
+
+  /** p가 든 이어진 형제 <p>들. 다른 요소(목록·코드 블록·제목 등, 링크가 든 <p>, <br>이 든 <p>)를 만나면 끊긴다. */
+  function paragraphRun(p) {
+    let first = p;
+    for (let n = p.previousSibling; n; n = n.previousSibling) {
+      if (isGap(n)) continue;
+      if (!isTextParagraph(n)) break;
+      first = n;
+    }
+    const run = [];
+    for (let n = first; n; n = n.nextSibling) {
+      if (isGap(n)) continue;
+      if (!isTextParagraph(n)) break;
+      run.push(n);
+    }
+    return run;
+  }
+
+  /**
+   * 이어 붙인 가상 문자열과, 문자열 위치를 (노드, 노드 안 위치)로 되찾는 조각 목록.
+   * 본문: <p> 경계는 "\n". 댓글: 텍스트 노드 내용을 그대로 잇는다("\n" 텍스트 노드가 이미 줄바꿈이다).
+   * @returns {{ text: string, pieces: Array<{ node: Text, start: number, end: number, block: Element | null }> }}
+   */
+  function joinText(units) {
+    const pieces = [];
+    let text = '';
+    units.forEach((unit, i) => {
+      const nodes = unit.nodeType === Node.TEXT_NODE ? [unit] : [...unit.childNodes];
+      const block = unit.nodeType === Node.TEXT_NODE ? null : unit;
+      if (block && i > 0) text += '\n';
+      for (const node of nodes) {
+        if (node.nodeType !== Node.TEXT_NODE) continue;
+        pieces.push({ node, start: text.length, end: text.length + node.data.length, block });
+        text += node.data;
+      }
+    });
+    return { text, pieces };
+  }
+
+  /** 댓글 내용 div 바로 아래의 이어진 텍스트 노드들. 주석은 건너뛰고, 다른 요소(링크 등)를 만나면 끊긴다. */
+  function lineRuns(scope) {
+    const runs = [];
+    let run = [];
+    for (const c of scope.childNodes) {
+      if (c.nodeType === Node.TEXT_NODE) run.push(c);
+      else if (c.nodeType !== Node.COMMENT_NODE) {
+        if (run.length > 1) runs.push(run);
+        run = [];
+      }
+    }
+    if (run.length > 1) runs.push(run);
+    return runs;
+  }
+
+  /**
+   * 묶음 하나를 만든다. 첫 노드는 Base64 앞부분만 남기고(앞 글이 없으면 ''), 마지막 노드는 뒷부분만 남기고,
+   * 그 사이 노드는 비운다. 결과 요소는 첫 노드 바로 뒤에 넣는다. 비게 된 <p>(첫 <p> 제외)에는 숨김 속성을 단다.
+   */
+  function makeBundle(m, covered, display) {
+    const first = covered[0];
+    const last = covered[covered.length - 1];
+    const entries = covered.map((pc) => {
+      const before = pc.node.data;
+      let after = '';
+      if (pc === first) after += before.slice(0, Math.max(0, m.start - pc.start));
+      if (pc === last) after += before.slice(Math.min(before.length, m.end - pc.start));
+      return { node: pc.node, before, after };
+    });
+    const inLink = !!first.node.parentElement.closest('a');
+    const result = makeDecoded(m, { linkify: display.linkify, koneSameTab: display.koneSameTab, inLink });
+    if (display.isolateClicks) result.addEventListener('click', onIsolatedClick);
+
+    for (const e of entries) {
+      if (e.node.data !== e.after) e.node.data = e.after;
+    }
+    first.node.after(result);
+
+    const hidden = [];
+    for (const block of new Set(covered.map((pc) => pc.block))) {
+      if (!block || block === first.block) continue;
+      const empty = [...block.childNodes].every((c) => c.nodeType !== Node.TEXT_NODE || c.data === '');
+      if (empty && !block.hasAttribute(HIDDEN_ATTR)) {
+        block.setAttribute(HIDDEN_ATTR, '');
+        hidden.push(block);
+      }
+    }
+
+    const bundle = { result, entries, hidden };
+    bundles.add(bundle);
+    for (const e of entries) {
+      bundled.set(e.node, bundle);
+      checked.set(e.node, e.node.data);
+    }
+  }
+
+  /**
+   * 이어 붙인 문자열에서 여러 노드에 걸친 Base64를 찾아 묶는다.
+   * 노드 하나 안에서 끝나는 것은 건너뛴다(decorateTextNode가 처리).
+   * @returns {number} 만든 묶음 수
+   */
+  function joinRun(joined, opts, display) {
+    let count = 0;
+    for (const m of base64.findJoined(joined.text, opts)) {
+      const covered = joined.pieces.filter((pc) => pc.start < m.end && pc.end > m.start);
+      const lines = covered.filter(
+        (pc) => joined.text.slice(Math.max(pc.start, m.start), Math.min(pc.end, m.end)).trim() !== '',
+      );
+      if (lines.length < 2) continue;
+      if (covered.some((pc) => bundled.has(pc.node) || !pc.node.isConnected)) continue;
+      makeBundle(m, covered, display);
+      count++;
+    }
+    return count;
+  }
+
+  /**
+   * 영역 안에서 여러 노드에 나뉜 Base64를 이어 붙여 푼다(display.join: 'paragraph' 본문, 'line' 댓글).
+   * nodes는 이번에 새로 검사하는 텍스트 노드들이다. 그중 넓은 줄 후보가 MIN_WIDE_NODES개(1개) 이상일 때만 잇는다.
+   * @returns {number} 만든 묶음 수
+   */
+  function joinArea(scope, nodes, opts, display) {
+    let wide = 0;
+    for (const n of nodes) {
+      if (WIDE_LINE.test(n.data) && ++wide >= MIN_WIDE_NODES) break;
+    }
+    if (wide < MIN_WIDE_NODES) return 0;
+
+    let count = 0;
+    if (display.join === 'paragraph') {
+      const seen = new Set();
+      for (const n of nodes) {
+        const p = n.parentElement;
+        if (!WIDE_LINE.test(n.data) || seen.has(p) || p === scope || !isTextParagraph(p)) continue;
+        const run = paragraphRun(p);
+        for (const q of run) seen.add(q);
+        if (run.length > 1) count += joinRun(joinText(run), opts, display);
+      }
+    } else if (display.join === 'line') {
+      for (const run of lineRuns(scope)) {
+        if (run.some((n) => WIDE_LINE.test(n.data))) count += joinRun(joinText(run), opts, display);
+      }
+    }
+    return count;
+  }
+
+  /**
+   * 묶음을 되돌린다: 결과 요소를 빼고, 기록한 노드의 내용을 되돌리고, 숨김 속성을 뗀다.
+   * 내용이 바꾼 내용과 달라진 노드(프레임워크가 다시 그림)는 덮어쓰지 않는다.
+   */
+  function revertBundle(bundle) {
+    if (pop && pop.anchor === bundle.result) closePopover();
+    bundle.result.remove();
+    for (const e of bundle.entries) {
+      if (e.node.data === e.after && e.after !== e.before) e.node.data = e.before;
+      bundled.delete(e.node);
+      checked.delete(e.node); // 다음 처리에서 다시 검사한다
+    }
+    for (const el of bundle.hidden) el.removeAttribute(HIDDEN_ATTR);
+    bundles.delete(bundle);
+  }
+
+  /** 묶음의 노드 중 하나라도 문서에서 떨어졌거나 내용이 달라졌으면(프레임워크가 다시 그림) true */
+  function isBroken(bundle) {
+    if (!bundle.result.isConnected) return true;
+    return bundle.entries.some((e) => !e.node.isConnected || e.node.data !== e.after);
+  }
+
+  /**
+   * 프레임워크가 내용을 바꾼 원래 노드의 예전 뒷부분을 걷어낸다. 걷어낸 개수를 돌려준다.
+   * 묶음은 노드 하나라도 바뀌었으면 묶음 전체를 되돌린다.
+   */
   function reconcile() {
     if (pop && !pop.anchor.isConnected) closePopover(); // 화면이 바뀌어 원래 글자가 사라졌으면 닫는다
     let removed = 0;
+    for (const bundle of [...bundles]) {
+      if (isBroken(bundle)) {
+        revertBundle(bundle);
+        removed++;
+      }
+    }
     for (const [node, rec] of tracked) {
       if (!node.isConnected) {
         tracked.delete(node);
@@ -244,8 +458,12 @@
 
   /** 한 영역(요소) 안을 모두 처리한다. */
   function decorateArea(scope, opts, display, skipSelector) {
+    const nodes = collectTextNodes(scope, skipSelector);
     let count = 0;
-    for (const node of collectTextNodes(scope, skipSelector)) {
+    // 여러 노드에 나뉜 Base64를 먼저 묶는다. 묶음에 든 줄은 혼자 풀리더라도 따로 풀지 않는다.
+    if (display.join && nodes.length >= MIN_JOIN_NODES) count += joinArea(scope, nodes, opts, display);
+    for (const node of nodes) {
+      if (bundled.has(node)) continue;
       count += decorateTextNode(node, opts, display);
     }
     return count;
@@ -254,6 +472,9 @@
   /** 치환한 요소를 모두 원문 텍스트로 되돌린다. */
   function restoreAll(scope = document) {
     closePopover();
+    // 묶음은 여러 줄 원문을 한 텍스트 노드로 넣지 않고, 기록한 노드의 내용을 되돌린다.
+    for (const bundle of [...bundles]) revertBundle(bundle);
+    bundled.clear();
     for (const el of scope.querySelectorAll(`.${CLS}`)) {
       el.replaceWith(document.createTextNode(el.dataset.b64dOriginal || ''));
     }
@@ -377,40 +598,53 @@
     pop.el.style.top = `${top + scrollY}px`;
   }
 
+  /** 클릭 처리(원문 보기, 복사, 말풍선 닫기). 문서 전체 처리와 클릭을 가두는 요소가 함께 쓴다. */
+  function handleClick(e, doc = document) {
+    const target = e.target instanceof Element ? e.target : null;
+    if (!target) return;
+
+    const btn = target.closest(`.${CLS}-card .${CLS}-btn`);
+    if (btn) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (btn.classList.contains(`${CLS}-toggle`)) toggleCard(btn);
+      else copyCard(btn);
+      return;
+    }
+
+    if (pop && pop.el.contains(target)) {
+      const copy = target.closest(`.${CLS}-pop-copy`);
+      if (copy) {
+        e.preventDefault();
+        copyWithFeedback(copy, pop.anchor.dataset.b64dOriginal);
+      }
+      return; // 말풍선 안을 누른 것(글자 고르기 등)은 닫지 않는다
+    }
+
+    const span = target.closest(`.${CLS}[data-b64d-clickable]`);
+    if (!span) {
+      closePopover();
+      return;
+    }
+    const sel = doc.getSelection && doc.getSelection();
+    if (sel && !sel.isCollapsed) return; // 글자를 드래그해 고르는 중이면 열지 않는다
+    if (pop && pop.anchor === span) closePopover();
+    else openPopover(span);
+  }
+
+  /**
+   * 클릭을 가두는 영역(댓글)의 디코딩 요소에 다는 처리.
+   * 문서 전체 처리는 버블 단계 끝(document)에서 받아 댓글 행의 클릭 처리보다 늦으므로,
+   * 요소 자체에서 처리하고 바깥으로 퍼지지 않게 막는다. 링크의 기본 동작(주소 열기)은 막지 않는다.
+   */
+  function onIsolatedClick(e) {
+    handleClick(e);
+    e.stopPropagation();
+  }
+
   /** 문서 전체에 한 번만 다는 처리(원문 보기, 복사, 말풍선 닫기). */
   function installClickHandler(doc = document) {
-    doc.addEventListener('click', (e) => {
-      const target = e.target instanceof Element ? e.target : null;
-      if (!target) return;
-
-      const btn = target.closest(`.${CLS}-card .${CLS}-btn`);
-      if (btn) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (btn.classList.contains(`${CLS}-toggle`)) toggleCard(btn);
-        else copyCard(btn);
-        return;
-      }
-
-      if (pop && pop.el.contains(target)) {
-        const copy = target.closest(`.${CLS}-pop-copy`);
-        if (copy) {
-          e.preventDefault();
-          copyWithFeedback(copy, pop.anchor.dataset.b64dOriginal);
-        }
-        return; // 말풍선 안을 누른 것(글자 고르기 등)은 닫지 않는다
-      }
-
-      const span = target.closest(`.${CLS}[data-b64d-clickable]`);
-      if (!span) {
-        closePopover();
-        return;
-      }
-      const sel = doc.getSelection && doc.getSelection();
-      if (sel && !sel.isCollapsed) return; // 글자를 드래그해 고르는 중이면 열지 않는다
-      if (pop && pop.anchor === span) closePopover();
-      else openPopover(span);
-    });
+    doc.addEventListener('click', (e) => handleClick(e, doc));
 
     doc.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closePopover();

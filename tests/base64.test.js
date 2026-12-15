@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { AREA, MAX_DEPTH, isCandidate, tryDecode, decodeDeep, findMatches, isHttpUrl } = require('../src/lib/base64.js');
+const { AREA, MAX_DEPTH, isCandidate, tryDecode, decodeDeep, findMatches, findJoined, isHttpUrl } = require('../src/lib/base64.js');
 
 const enc = (s) => Buffer.from(s, 'utf8').toString('base64');
 const encUrl = (s) => Buffer.from(s, 'utf8').toString('base64url');
@@ -332,5 +332,216 @@ test.describe('16~23자 덩어리의 깨진 글자 결과 (isNoisy)', () => {
     const token = enc('Привет мир');
     assert.ok(token.length >= 24);
     assert.equal(only(token).text, 'Привет мир');
+  });
+});
+
+test.describe('줄바꿈으로 나뉜 긴 Base64', () => {
+  const SENTENCE = '오늘은 날씨가 좋아서 공원에 산책을 다녀왔습니다. 정말 즐거운 하루였어요!';
+  const wrap = (token, width, sep = '\n') => token.match(new RegExp(`.{1,${width}}`, 'g')).join(sep);
+
+  test('76자마다 줄을 바꾼 문장(base64 명령의 기본 모양)을 통째로 푼다', () => {
+    const token = enc(SENTENCE);
+    const text = wrap(token, 76);
+    const m = only(text);
+    assert.equal(m.text, SENTENCE);
+    assert.equal(m.original, text);
+    assert.equal(m.start, 0);
+    assert.equal(m.end, text.length);
+  });
+
+  test('64자 줄(PEM 모양), 끝 줄바꿈, CRLF, 앞뒤 글도 받는다', () => {
+    const token = enc(SENTENCE);
+    assert.equal(only(`${wrap(token, 64)}\n`).text, SENTENCE);
+    assert.equal(only(wrap(token, 64, '\r\n')).text, SENTENCE);
+    const text = `원문:\n${wrap(token, 76)}\n끝`;
+    const m = only(text);
+    assert.equal(m.text, SENTENCE);
+    assert.equal(text.slice(m.start, m.end), wrap(token, 76));
+  });
+
+  test('여러 번 인코딩한 것도 끝까지 푼다', () => {
+    const m = only(wrap(enc(enc(SENTENCE)), 76));
+    assert.equal(m.text, SENTENCE);
+    assert.equal(m.depth, 2);
+  });
+
+  test('앞뒤의 다른 Base64 문장과 순서대로 나온다', () => {
+    const text = `${enc('첫 번째 문장입니다')}\n\n${wrap(enc(SENTENCE), 76)}\n\n${enc('마지막 문장입니다')}`;
+    const ms = findMatches(text);
+    assert.deepEqual(
+      ms.map((m) => m.text),
+      ['첫 번째 문장입니다', SENTENCE, '마지막 문장입니다'],
+    );
+    for (const m of ms) assert.equal(text.slice(m.start, m.end), m.original);
+  });
+
+  test('줄 너비가 고르지 않으면 이어 붙이지 않는다', () => {
+    const token = enc(SENTENCE);
+    const uneven = `${token.slice(0, 60)}\n${token.slice(60, 136)}\n${token.slice(136)}`;
+    assert.deepEqual(findMatches(uneven), []);
+  });
+
+  test('띄어쓰기로만 나뉜 덩어리는 이어 붙이지 않는다', () => {
+    assert.deepEqual(findMatches(wrap(enc(SENTENCE), 76, ' ')), []);
+  });
+
+  // PR #23 검토: 16자 이상·4의 배수 줄을 받으면 줄마다 따로 쓴 문장이 한 덩어리로 합쳐졌다.
+  test('줄마다 따로 쓴 Base64 문장은 합치지 않는다', () => {
+    const cases = [
+      ['aHR0cHM6Ly9rb25lLmdnL3MvYWJj\n66eB7YGs', ['https://kone.gg/s/abc', '링크']],
+      ['6rCA64KY64uk652866eI67CU\n7IKs7JWE7J6Q', ['가나다라마바', '사아자']],
+    ];
+    for (const [text, expected] of cases) {
+      const ms = findMatches(text);
+      assert.deepEqual(ms.map((m) => m.text), expected, text);
+      for (const m of ms) assert.equal(text.slice(m.start, m.end), m.original);
+    }
+  });
+
+  test('64자보다 좁은 줄은 너비가 같아도 이어 붙이지 않는다', () => {
+    // 60자 줄: 4의 배수이고 너비도 고르지만 실제 인코더의 너비가 아니다.
+    // (패딩이 붙은 마지막 줄처럼 줄 하나가 따로 풀리는 것은 상관없다.)
+    const ms = findMatches(wrap(enc(SENTENCE), 60));
+    assert.ok(ms.every((m) => !m.original.includes('\n') && m.text !== SENTENCE));
+  });
+
+  test('64자 이상이어도 모든 줄이 각자 풀리면 줄마다 따로 푼다', () => {
+    // 한글 16자 = 48바이트 = 64자. 줄마다 따로 인코딩해 같은 너비로 맞춘 경우.
+    const a = '가나다라마바사아자차카타파하가나';
+    const b = '하파타카차자아사바마라다나가하파';
+    const text = `${enc(a)}\n${enc(b)}`;
+    assert.equal(enc(a).length, 64);
+    assert.deepEqual(findMatches(text).map((m) => m.text), [a, b]);
+  });
+});
+
+// 이슈 #26: 코네는 여러 줄 Base64를 줄마다 다른 노드(본문 <p>, 댓글 텍스트 노드)로 그린다.
+// DOM 없이 "줄 목록 → 이어 붙인 결과 구간" 단계를 본다. 규칙은 findWrapped(PR #23)와 같다.
+test.describe('여러 노드에 나뉜 줄 잇기 (findJoined)', () => {
+  /** 76자 줄 4개. 첫 줄과 마지막 줄만 혼자 풀리고 가운데 두 줄은 혼자 풀리지 않는다. */
+  const EXAMPLE = [
+    '7J20IOuMk+q4gOydgCDspITrsJTqv4jrkJwg6ri0IEJhc2U2NCDtmZXsnbjsmqnsnoXri4jri6Qu',
+    'IOyXrOufrCDspITroZwg64KY64mcIOuNqeyWtOumrOulvCDtlZjrgpjroZwg7J207Ja0IOu2meyX',
+    'rCDtkoAg7IiYIOyeiOuKlOyngCDrtIXri4jri6QuIOqwgOyatOuNsCDspITsnYAg7Zi87J6Q7ISc',
+    'IO2SgOumrOyngCDslYrsirXri4jri6QuIOyEseqzteyeheuLiOuLpC4=',
+  ];
+  const EXAMPLE_TEXT =
+    '이 댓글은 줄바꿈된 긴 Base64 확인용입니다. 여러 줄로 나뉜 덩어리를 하나로 이어 붙여 풀 수 있는지 봅니다. 가운데 줄은 혼자서 풀리지 않습니다. 성공입니다.';
+  /** 기존 fixture #c-multi의 원문. 76자 줄이 한글 글자 중간에서 끊겨 어느 줄도 혼자 풀리지 않는다. */
+  const MULTI = [
+    '7J20IOuMk+q4gOydgCDspITrsJTqv4jrkJwg6ri0IEJhc2U2NCDsmIjsi5zsnoXri4jri6QuIOuM',
+    'k+q4gCDsubjsl5Ag67aZ7JesIOuEo+ycvOuptCDsnbztnZTsl6zshK8g6riA7J6Q66eI64ukIOyk',
+    'hOydtCDrsJTrgIzslrQg7Jes65+sIOykhOuhnCDrs7TsnoXri4jri6Qu',
+  ];
+  const MULTI_TEXT =
+    '이 댓글은 줄바꿈된 긴 Base64 예시입니다. 댓글 칸에 붙여 넣으면 일흔여섯 글자마다 줄이 바뀌어 여러 줄로 보입니다.';
+  const SENTENCE = '오늘은 날씨가 좋아서 공원에 산책을 다녀왔습니다. 정말 즐거운 하루였어요!';
+  const lines = (token, width) => token.match(new RegExp(`.{1,${width}}`, 'g'));
+  const one = (input) => {
+    const ms = findJoined(input);
+    assert.equal(ms.length, 1, `한 구간을 기대했지만 ${ms.length}개: ${JSON.stringify(ms)}`);
+    return ms[0];
+  };
+
+  test('예시 원문(76자 줄 4개, 첫 줄·마지막 줄만 혼자 풀림)을 한 구간으로 푼다', () => {
+    // 전제: 첫 줄과 마지막 줄만 혼자 풀린다
+    assert.deepEqual(
+      EXAMPLE.map((l) => decodeDeep(l) !== null),
+      [true, false, false, true],
+    );
+    const m = one(EXAMPLE);
+    const joined = EXAMPLE.join('\n');
+    assert.equal(m.text, EXAMPLE_TEXT);
+    assert.equal(m.depth, 1);
+    assert.equal(m.original, joined);
+    assert.equal(m.start, 0);
+    assert.equal(m.end, joined.length);
+  });
+
+  test('아무 줄도 혼자 풀리지 않는 76자 줄(#c-multi 원문)도 한 구간으로 푼다', () => {
+    assert.ok(MULTI.every((l) => decodeDeep(l) === null));
+    assert.equal(one(MULTI).text, MULTI_TEXT);
+  });
+
+  test('2줄짜리(76자 + 40자, 두 줄 모두 혼자서는 안 풀림)도 한 구간으로 푼다', () => {
+    // 넓은 줄이 하나뿐인 경우. 예시 문장을 Base64로 만들어 76자마다 나눈 것이다.
+    const TWO_TEXT = '두 줄로 나뉘는 조금 짧은 문장입니다. 이 정도 길이는 흔합니다.';
+    const TWO = [
+      '65GQIOykhOuhnCDrgpjriZjripQg7KGw6riIIOynp+ydgCDrrLjsnqXsnoXri4jri6QuIOydtCDs',
+      'oJXrj4Qg6ri47J2064qUIO2dlO2VqeuLiOuLpC4=',
+    ];
+    assert.deepEqual(TWO, lines(enc(TWO_TEXT), 76));
+    assert.deepEqual(TWO.map((l) => l.length), [76, 40]);
+    assert.ok(TWO.every((l) => decodeDeep(l) === null));
+    const m = one(TWO);
+    const joined = TWO.join('\n');
+    assert.equal(m.text, TWO_TEXT);
+    assert.equal(m.depth, 1);
+    assert.equal(m.original, joined);
+    assert.equal(m.start, 0);
+    assert.equal(m.end, joined.length);
+  });
+
+  test('64자 줄도 한 구간으로 푼다', () => {
+    const ls = lines(enc(SENTENCE), 64);
+    assert.equal(ls[0].length, 64);
+    const m = one(ls);
+    assert.equal(m.text, SENTENCE);
+    assert.equal(m.original, ls.join('\n'));
+  });
+
+  test('첫 줄 앞의 글, 마지막 줄 뒤의 글은 구간 밖으로 둔다', () => {
+    const before = ['원문: ' + EXAMPLE[0], ...EXAMPLE.slice(1)];
+    const m1 = one(before);
+    assert.equal(m1.text, EXAMPLE_TEXT);
+    assert.equal(m1.start, '원문: '.length);
+    assert.equal(before.join('\n').slice(m1.start, m1.end), EXAMPLE.join('\n'));
+
+    const after = [...EXAMPLE.slice(0, -1), EXAMPLE[3] + ' 끝'];
+    const m2 = one(after);
+    assert.equal(m2.text, EXAMPLE_TEXT);
+    assert.equal(after.join('\n').slice(m2.start, m2.end), EXAMPLE.join('\n'));
+
+    // 댓글처럼 앞뒤 글이 다른 줄(노드)이어도 같다
+    const around = ['긴 글 올립니다', ...EXAMPLE, '끝'];
+    const m3 = one(around);
+    assert.equal(m3.text, EXAMPLE_TEXT);
+    assert.equal(around.join('\n').slice(m3.start, m3.end), EXAMPLE.join('\n'));
+  });
+
+  test('여러 번 인코딩한 것을 이으면 끝까지 푼다', () => {
+    const m = one(lines(enc(enc(SENTENCE)), 76));
+    assert.equal(m.text, SENTENCE);
+    assert.equal(m.depth, 2);
+  });
+
+  test('줄마다 따로 쓴 Base64 문장(각자 풀림)은 잇지 않는다', () => {
+    const a = '가나다라마바사아자차카타파하가나';
+    const b = '하파타카차자아사바마라다나가하파';
+    assert.deepEqual(findJoined([enc(a), enc(b)]), []);
+    assert.deepEqual(findJoined([enc(a), enc(b), enc(a)]), []);
+  });
+
+  test('64자보다 좁은 줄은 잇지 않는다', () => {
+    assert.deepEqual(findJoined(lines(enc(SENTENCE), 60)), []);
+    assert.deepEqual(findJoined(lines(enc(SENTENCE), 48)), []);
+  });
+
+  test('너비가 고르지 않은 줄은 잇지 않는다', () => {
+    const token = EXAMPLE.join('');
+    assert.deepEqual(findJoined([token.slice(0, 76), token.slice(76, 148), token.slice(148)]), []);
+    assert.deepEqual(findJoined([token.slice(0, 64), token.slice(64, 140), token.slice(140)]), []);
+  });
+
+  test('빈 줄이 끼면 끊긴다', () => {
+    const ms = findJoined([EXAMPLE[0], EXAMPLE[1], '', EXAMPLE[2], EXAMPLE[3]]);
+    assert.ok(ms.every((m) => m.text !== EXAMPLE_TEXT && !m.original.includes('\n\n')), JSON.stringify(ms));
+    assert.deepEqual(findJoined([MULTI[0], '', MULTI[1], MULTI[2]]), []);
+  });
+
+  test('줄바꿈이 없거나 빈 입력은 빈 목록', () => {
+    assert.deepEqual(findJoined([]), []);
+    assert.deepEqual(findJoined(''), []);
+    assert.deepEqual(findJoined([EXAMPLE.join('')]), []);
   });
 });

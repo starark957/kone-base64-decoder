@@ -11,7 +11,7 @@
     html, body { margin: 0; }
     body {
       width: 1280px; height: 800px; overflow: hidden;
-      font: 15px/1.6 'Malgun Gothic', system-ui, sans-serif;
+      font: 15px/1.6 Pretendard, 'Malgun Gothic', system-ui, sans-serif;
       background: linear-gradient(160deg, #eaf1ff 0%, #f7f9fc 55%, #eef2f7 100%);
       color: #1f2328;
     }
@@ -36,6 +36,15 @@
     .article-prose table { border-collapse: collapse; margin-top: 4px; }
     .article-prose td { border: 1px solid #e5e7eb; padding: 8px 14px; font-size: 15px; }
     .article-prose td:first-child { background: #f6f8fa; font-weight: 600; }
+
+    /* 댓글 (코네 댓글 블록 구조를 본뜸: [id^="comment-"] .max-w-full > .whitespace-pre-wrap) */
+    #post-comment { margin-top: 22px; padding-top: 14px; border-top: 1px solid #e5e7eb; }
+    #post-comment .count { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+    #post-comment .c { display: flex; gap: 10px; padding: 8px 0; }
+    #post-comment .avatar { width: 28px; height: 28px; border-radius: 50%; background: #dbe3ee; flex: none; }
+    #post-comment .c-meta { font-size: 12.5px; color: #6b7280; }
+    #post-comment .c-meta b { color: #374151; font-weight: 600; margin-right: 6px; }
+    #post-comment .whitespace-pre-wrap { white-space: pre-wrap; font-size: 15px; }
 
     /* 목록 (게시판 행 구조를 본뜸) */
     .board { font-size: 13px; color: #6b7280; margin-bottom: 8px; }
@@ -91,6 +100,14 @@
         <div class="article-prose">${body}</div></div>`;
     }
 
+    function comments(list) {
+      return `<div id="post-comment"><div class="count">댓글 ${list.length}개</div>`
+        + list.map(([who, when, text], i) => `<div id="comment-${9000 + i}" class="c"><div class="avatar"></div>
+          <div class="min-w-0"><div class="c-meta"><b>${esc(who)}</b>${when}</div>
+            <div class="max-w-full"><div class="whitespace-pre-wrap">${esc(text)}</div></div></div></div>`).join('')
+        + '</div>';
+    }
+
     function row(cat, title, who, when) {
       return `<a class="row" href="/s/example/${Math.random().toString(36).slice(2)}"><div class="hidden md:block">
         <div title="${esc(title)}"><div class="min-w-0"><div class="cat">${cat}</div></div>
@@ -99,16 +116,18 @@
     }
 
     const scenes = {
-      post: () => caption('Base64 문장을 바로 읽을 수 있게', '게시물을 열면 제목과 본문의 Base64를 자동으로 풀어 보여 줍니다. 주소는 바로 열 수 있는 카드로 바뀝니다.')
+      post: () => caption('Base64 문장을 바로 읽을 수 있게', '게시물을 열면 제목·본문·댓글의 Base64를 자동으로 풀어 보여 줍니다. 주소는 바로 열 수 있는 카드로 바뀝니다.')
         + windowOpen('kone.gg/s/example/…')
         + post({
           title: `[번역] ${enc('여름밤 단편 모음')} 1화`,
           body: `<p>원본 링크: ${enc('https://example.com/stories/summer-night')}</p>
             <p>작가 후기: ${enc('끝까지 읽어 주셔서 감사합니다! 다음 화도 금방 올릴게요.')}</p>
             <table><tr><td>판매처</td><td>${enc('C')}</td></tr><tr><td>분량</td><td>약 2만 자</td></tr></table>`,
-        }) + '</div></div>',
+        }) + comments([
+          ['지나가던', '12분 전', `${enc('번역 감사합니다! 2화도 기다릴게요')}`],
+        ]) + '</div></div>',
 
-      list: () => caption('글 목록 제목도 함께', '게시판, 검색 결과, 홈 화면, 프로필의 글 목록 제목까지 미리 풀어 두어 어떤 글인지 바로 알 수 있습니다.')
+      list: () => caption('글 목록도 함께', '게시판, 검색 결과, 홈 화면, 프로필의 글 목록에서 제목을 미리 풀어 두어 어떤 글인지 바로 알 수 있습니다.')
         + windowOpen('kone.gg/s/example')
         + '<div class="board">s/example · 전체글</div><div class="head"><div style="text-align:center">분류</div><div>제목</div><div>작성자</div><div>날짜</div></div>'
         + [
@@ -132,7 +151,7 @@
         }) + '</div><iframe class="popup" src="../src/popup/popup.html"></iframe></div>',
 
       tile: () => `<div class="brand"><img src="../icons/icon-128.png" alt=""><h1>코네<br>Base64 디코더</h1></div>
-        <p class="sub">게시물과 목록의 Base64 문장을 자동으로 풀어 줍니다</p>`,
+        <p class="sub">게시물·댓글·목록의 Base64 문장을 자동으로 풀어 줍니다</p>`,
     };
 
     if (scene === 'dark') document.documentElement.classList.add('dark');
