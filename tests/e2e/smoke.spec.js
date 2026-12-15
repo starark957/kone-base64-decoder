@@ -112,8 +112,14 @@ test('확장이 로드되고 확장 ID로 팝업이 열린다', async () => {
   await page.goto(`chrome-extension://${extensionId}/${MANIFEST.action.default_popup}`);
   await expect(page.locator('#version')).toHaveText(`v${MANIFEST.version}`);
   await expect(page.locator('#enabled')).toBeChecked();
-  // 디코딩 범위에 "댓글" 스위치가 있고 기본으로 켜져 있다
-  await expect(page.locator('label.row', { hasText: '게시물 아래 댓글' }).locator('.title')).toHaveText('댓글');
+  // 자동 디코딩에는 설명 줄이 없다
+  await expect(page.locator('.main-toggle .desc')).toHaveCount(0);
+  // 디코딩 범위: 게시물 제목 → 게시물 본문 → 게시물 댓글 → 글 목록 순서이고, 댓글은 기본으로 켜져 있다
+  await expect(page.locator('.list').first().locator('label.row .title')).toHaveText(['게시물 제목', '게시물 본문', '게시물 댓글', '글 목록']);
+  await expect(page.locator('.list').first().locator('input[data-key]')).toHaveCount(4);
+  const keys = await page.locator('.list').first().locator('input[data-key]').evaluateAll((els) => els.map((e) => e.dataset.key));
+  expect(keys).toEqual(['areaTitle', 'areaBody', 'areaComment', 'areaList']);
+  await expect(page.locator('label.row', { hasText: '글 목록' }).locator('.desc')).toHaveText('게시판, 검색, 홈 화면, 프로필의 글 제목');
   await expect(page.locator('input[data-key="areaComment"]')).toBeChecked();
   await page.close();
 });
@@ -287,7 +293,7 @@ test.describe('댓글', () => {
     await expect(toggle).toBeChecked();
 
     try {
-      await popup.locator('label.row', { hasText: '게시물 아래 댓글' }).click();
+      await popup.locator('label.row', { hasText: '게시물 댓글' }).click();
       await expect(toggle).not.toBeChecked();
 
       await expect(page.locator('#post-comment .b64d')).toHaveCount(0);
@@ -302,7 +308,7 @@ test.describe('댓글', () => {
       await expect(page.locator('#post-article header h1 .b64d')).toHaveCount(2);
     } finally {
       // 다음 테스트를 위해 다시 켠다
-      if (!(await toggle.isChecked())) await popup.locator('label.row', { hasText: '게시물 아래 댓글' }).click();
+      if (!(await toggle.isChecked())) await popup.locator('label.row', { hasText: '게시물 댓글' }).click();
     }
     await expect(toggle).toBeChecked();
     await expect(page.locator('#c-text .b64d')).toHaveAttribute('data-b64d-decoded', '안녕하세요');
