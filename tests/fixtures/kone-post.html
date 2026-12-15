@@ -79,7 +79,7 @@
               </div>
               <button type="button" class="sr-only">답글</button>
             </div>
-            <!-- 답글: 같은 [id^="comment-"] 구조가 안쪽에 들어간다고 가정(실제 구조 미확인) -->
+            <!-- 답글: 같은 [id^="comment-"] 구조가 부모 댓글 블록 안쪽에 들어간다(2026-12-15 확인) -->
             <div tabindex="-1" class="relative flex w-full scroll-mt-24 outline-none" id="comment-90006">
               <div class="relative flex w-(--gutter) shrink-0 flex-col items-center"><a class="shrink-0" href="/u/fake_user_06" aria-label="가짜닉네임6"><img src="data:," alt=""></a></div>
               <div class="flex min-w-0 flex-1 flex-col">
@@ -121,7 +121,9 @@
           </div>
         </div>
 
-        <!-- 여러 줄 댓글: 76자마다 줄바꿈된 긴 Base64 -->
+        <!-- 여러 줄 댓글: 76자마다 줄바꿈된 긴 Base64.
+             실제 코네(Svelte)는 여러 줄 댓글을 줄마다 별도 텍스트 노드로 그리고, 줄 사이에 주석 노드와 "\n" 텍스트 노드를 둔다
+             (2026-12-15 확인). 그 모양대로 <!----> 주석을 넣어 줄마다 텍스트 노드가 나뉘게 했다. -->
         <div tabindex="-1" class="relative flex w-full scroll-mt-24 outline-none" id="comment-90003">
           <div class="relative flex w-(--gutter) shrink-0 flex-col items-center"><a class="shrink-0" href="/u/fake_user_03" aria-label="가짜닉네임3"><img src="data:," alt=""></a></div>
           <div class="flex min-w-0 flex-1 flex-col">
@@ -134,11 +136,11 @@
                 <div class="ms-auto flex shrink-0 items-center"><button type="button">추천</button><button type="button">비추천</button></div>
               </div>
               <div class="max-w-full">
-                <div class="overflow-hidden text-sm [overflow-wrap:anywhere] whitespace-pre-wrap" id="c-multi">긴 글 올립니다
-7J20IOuMk+q4gOydgCDspITrsJTqv4jrkJwg6ri0IEJhc2U2NCDsmIjsi5zsnoXri4jri6QuIOuM
-k+q4gCDsubjsl5Ag67aZ7JesIOuEo+ycvOuptCDsnbztnZTsl6zshK8g6riA7J6Q66eI64ukIOyk
-hOydtCDrsJTrgIzslrQg7Jes65+sIOykhOuhnCDrs7TsnoXri4jri6Qu
-끝</div>
+                <div class="overflow-hidden text-sm [overflow-wrap:anywhere] whitespace-pre-wrap" id="c-multi"><!----><!----><!---->긴 글 올립니다<!---->
+<!---->7J20IOuMk+q4gOydgCDspITrsJTqv4jrkJwg6ri0IEJhc2U2NCDsmIjsi5zsnoXri4jri6QuIOuM<!---->
+<!---->k+q4gCDsubjsl5Ag67aZ7JesIOuEo+ycvOuptCDsnbztnZTsl6zshK8g6riA7J6Q66eI64ukIOyk<!---->
+<!---->hOydtCDrsJTrgIzslrQg7Jes65+sIOykhOuhnCDrs7TsnoXri4jri6Qu<!---->
+<!---->끝<!----></div>
               </div>
               <button type="button" class="sr-only">답글</button>
             </div>
