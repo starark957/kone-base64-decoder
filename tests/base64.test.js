@@ -463,6 +463,25 @@ test.describe('여러 노드에 나뉜 줄 잇기 (findJoined)', () => {
     assert.equal(one(MULTI).text, MULTI_TEXT);
   });
 
+  test('2줄짜리(76자 + 40자, 두 줄 모두 혼자서는 안 풀림)도 한 구간으로 푼다', () => {
+    // 넓은 줄이 하나뿐인 경우. 예시 문장을 Base64로 만들어 76자마다 나눈 것이다.
+    const TWO_TEXT = '두 줄로 나뉘는 조금 짧은 문장입니다. 이 정도 길이는 흔합니다.';
+    const TWO = [
+      '65GQIOykhOuhnCDrgpjriZjripQg7KGw6riIIOynp+ydgCDrrLjsnqXsnoXri4jri6QuIOydtCDs',
+      'oJXrj4Qg6ri47J2064qUIO2dlO2VqeuLiOuLpC4=',
+    ];
+    assert.deepEqual(TWO, lines(enc(TWO_TEXT), 76));
+    assert.deepEqual(TWO.map((l) => l.length), [76, 40]);
+    assert.ok(TWO.every((l) => decodeDeep(l) === null));
+    const m = one(TWO);
+    const joined = TWO.join('\n');
+    assert.equal(m.text, TWO_TEXT);
+    assert.equal(m.depth, 1);
+    assert.equal(m.original, joined);
+    assert.equal(m.start, 0);
+    assert.equal(m.end, joined.length);
+  });
+
   test('64자 줄도 한 구간으로 푼다', () => {
     const ls = lines(enc(SENTENCE), 64);
     assert.equal(ls[0].length, 64);

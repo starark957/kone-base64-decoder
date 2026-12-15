@@ -35,6 +35,15 @@ const MULTI_LINES = [
 ];
 const MULTI_TEXT =
   '이 댓글은 줄바꿈된 긴 Base64 예시입니다. 댓글 칸에 붙여 넣으면 일흔여섯 글자마다 줄이 바뀌어 여러 줄로 보입니다.';
+/**
+ * 2줄짜리 Base64(fixture의 #p-two-*, #c-two): 예시 문장을 Base64로 만들어 76자마다 나눈 것.
+ * 76자 줄 하나 + 40자 마지막 줄이라 넓은 줄이 하나뿐이고, 두 줄 모두 혼자서는 풀리지 않는다.
+ */
+const TWO_LINES = [
+  '65GQIOykhOuhnCDrgpjriZjripQg7KGw6riIIOynp+ydgCDrrLjsnqXsnoXri4jri6QuIOydtCDs',
+  'oJXrj4Qg6ri47J2064qUIO2dlO2VqeuLiOuLpC4=',
+];
+const TWO_TEXT = '두 줄로 나뉘는 조금 짧은 문장입니다. 이 정도 길이는 흔합니다.';
 
 /**
  * fixture 게시물 페이지에서 가짜 chrome API·콘텐츠 스크립트를 직접 불러오는 부분을 뺀다.
@@ -196,7 +205,9 @@ test.describe('댓글', () => {
     // 기대값 변경(이슈 #26): 예전에는 4개(문장, 주소, 답글, 수정한 댓글)였다. 여러 줄 댓글이 한 덩어리로 풀리고
     // fixture에 여러 줄 댓글들이 늘어 8개다: 위 4개 + #c-multi 묶음 1 + #c-split 묶음 1
     // + 서로 다른 두 댓글에 나뉜 줄(#c-cross-a 첫 줄, #c-cross-b 마지막 줄이 각자 풀림) 2.
-    await expect(page.locator('#post-comment .b64d')).toHaveCount(8);
+    // 기대값 변경(PR #27 검토): 8 → 9. 2줄짜리 Base64 댓글(#c-two)을 fixture에 더했고, 넓은 줄 후보 기준을
+    // 1개로 낮춰 이 댓글이 묶음 1개로 풀린다.
+    await expect(page.locator('#post-comment .b64d')).toHaveCount(9);
     await expect(page.locator('#nick-b64')).toHaveText('TU9NTw');
     await expect(page.locator('#comment-90002 a[aria-label="TU9NTw"]')).toHaveCount(1);
     await expect(page.locator('#time-text')).toHaveText('59분 전');
@@ -385,6 +396,29 @@ test.describe('여러 노드에 나뉜 Base64', () => {
     await expect(page.locator('#c-split')).toContainText('긴 글 올립니다');
     await expect(page.locator('#c-split')).toContainText('끝');
     expect(await refsConnected()).toBe(true);
+  });
+
+  test('2줄짜리(76자 + 40자, 두 줄 모두 혼자서는 안 풀림)도 본문·댓글에서 한 덩어리로 풀린다', async () => {
+    // 본문: 첫 줄 자리에 결과 하나, 둘째 <p>는 숨는다. 앞뒤 보통 문단은 그대로 보인다.
+    await expect(page.locator('[id^="p-two-"] .b64d')).toHaveCount(1);
+    const body = page.locator('#p-two-1 .b64d');
+    await expect(body).toHaveAttribute('data-b64d-decoded', TWO_TEXT);
+    await expect(body).toHaveAttribute('data-b64d-original', TWO_LINES.join('\n'));
+    await expect(body).toBeVisible();
+    await expect(page.locator('#p-two-2')).toHaveAttribute('data-b64d-hidden', '');
+    await expect(page.locator('#p-two-2')).toBeHidden();
+    await expect(page.locator('#p-two-before')).toBeVisible();
+    await expect(page.locator('#p-two-before')).toHaveText('짧은 문장도 두 줄로 나뉩니다');
+    await expect(page.locator('#p-two-after')).toBeVisible();
+    await expect(page.locator('#p-two-after')).toHaveText('두 줄 예시 끝');
+
+    // 댓글: 결과 하나, 둘째 줄과 줄 사이 "\n" 노드는 비워져 빈 줄이 남지 않는다.
+    const comment = page.locator('#c-two .b64d');
+    await expect(comment).toHaveCount(1);
+    await expect(comment).toHaveAttribute('data-b64d-decoded', TWO_TEXT);
+    await expect(comment).toHaveAttribute('data-b64d-original', TWO_LINES.join('\n'));
+    const text = await page.locator('#c-two').evaluate((div) => div.textContent);
+    expect(text).toBe(`짧은 두 줄 올립니다\n${TWO_TEXT}\n끝`);
   });
 
   test('댓글 묶음 결과를 눌러도 댓글 행 클릭으로 퍼지지 않고, 말풍선에 줄바꿈을 포함한 원문이 나온다', async () => {

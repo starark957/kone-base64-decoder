@@ -37,9 +37,12 @@
   /**
    * 넓은 줄 후보: Base64 글자로만 된 MIN_WRAP_WIDTH자 이상 줄을 가진 노드.
    * 영역의 새 노드 중 후보가 MIN_WIDE_NODES개 이상일 때만 이어 붙인 문자열을 만든다(보통 글에서는 추가 비용이 거의 없게).
+   * 1개로 둔다: "64자 이상 줄 하나 + 짧은 마지막 줄"인 2줄짜리 Base64(한글 약 20~37자 문장)는 넓은 줄이 하나뿐이다.
    */
   const WIDE_LINE = new RegExp(`[A-Za-z0-9+/_-]{${base64.MIN_WRAP_WIDTH}}`);
-  const MIN_WIDE_NODES = 2;
+  const MIN_WIDE_NODES = 1;
+  /** 잇는 데 필요한 최소 노드 수. 새로 검사하는 노드가 이보다 적으면 잇지 않는다. */
+  const MIN_JOIN_NODES = 2;
 
   /** 처리해도 되는 텍스트 노드만 모은다. */
   function collectTextNodes(scope, skipSelector) {
@@ -374,7 +377,7 @@
 
   /**
    * 영역 안에서 여러 노드에 나뉜 Base64를 이어 붙여 푼다(display.join: 'paragraph' 본문, 'line' 댓글).
-   * nodes는 이번에 새로 검사하는 텍스트 노드들이다. 그중 넓은 줄 후보가 MIN_WIDE_NODES개 이상일 때만 잇는다.
+   * nodes는 이번에 새로 검사하는 텍스트 노드들이다. 그중 넓은 줄 후보가 MIN_WIDE_NODES개(1개) 이상일 때만 잇는다.
    * @returns {number} 만든 묶음 수
    */
   function joinArea(scope, nodes, opts, display) {
@@ -458,7 +461,7 @@
     const nodes = collectTextNodes(scope, skipSelector);
     let count = 0;
     // 여러 노드에 나뉜 Base64를 먼저 묶는다. 묶음에 든 줄은 혼자 풀리더라도 따로 풀지 않는다.
-    if (display.join && nodes.length >= MIN_WIDE_NODES) count += joinArea(scope, nodes, opts, display);
+    if (display.join && nodes.length >= MIN_JOIN_NODES) count += joinArea(scope, nodes, opts, display);
     for (const node of nodes) {
       if (bundled.has(node)) continue;
       count += decorateTextNode(node, opts, display);
