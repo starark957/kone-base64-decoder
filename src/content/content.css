@@ -42,6 +42,11 @@
   display: none !important;
 }
 
+/* 여러 <p>에 나뉜 Base64를 첫 줄 자리에 한 덩어리로 풀었을 때, 비게 된 나머지 줄의 <p> (replacer.js의 묶음) */
+[data-b64d-hidden] {
+  display: none !important;
+}
+
 /* ── 글자로 풀린 결과(제목·목록 제목·본문 문장): 파란 칩 + 왼쪽 강조선 ── */
 .b64d.b64d-text {
   padding: 0.05em 0.4em 0.05em 0.45em;

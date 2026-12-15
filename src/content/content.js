@@ -20,12 +20,21 @@
    * key는 영역별 켜기·끄기 설정 이름이다.
    * isolateClicks: 디코딩한 요소를 누른 클릭이 바깥(댓글 행의 클릭 처리)으로 퍼지지 않게 한다.
    * 목록 제목은 <a> 안이라 막으면 페이지 라우터가 클릭을 못 받으므로 댓글에만 쓴다.
+   * join: 여러 노드에 나뉜 Base64를 이어 붙여 푸는 방식(이슈 #26). 본문은 줄마다 <p>('paragraph'),
+   * 댓글은 줄마다 텍스트 노드('line')로 그려진다. 제목·목록 제목은 한 줄 영역이라 잇지 않는다.
    */
   const ALL_AREAS = Object.freeze([
-    { key: 'areaBody', selector: selectors.postBody, opts: base64.AREA.body, linkify: true },
+    { key: 'areaBody', selector: selectors.postBody, opts: base64.AREA.body, linkify: true, join: 'paragraph' },
     { key: 'areaTitle', selector: selectors.postTitle, opts: base64.AREA.title, linkify: false },
     { key: 'areaList', selector: selectors.listTitle, opts: base64.AREA.title, linkify: false },
-    { key: 'areaComment', selector: selectors.comment, opts: base64.AREA.body, linkify: true, isolateClicks: true },
+    {
+      key: 'areaComment',
+      selector: selectors.comment,
+      opts: base64.AREA.body,
+      linkify: true,
+      isolateClicks: true,
+      join: 'line',
+    },
   ]);
 
   /** 지금 설정으로 처리할 영역들과 그 선택자 합집합 */
@@ -37,7 +46,7 @@
     areas = ALL_AREAS.filter((a) => s[a.key]).map((a) => ({
       selector: a.selector,
       opts: s.shortTokens ? a.opts : { ...a.opts, allowShort: false },
-      display: { linkify: a.linkify, koneSameTab: s.koneSameTab, isolateClicks: !!a.isolateClicks },
+      display: { linkify: a.linkify, koneSameTab: s.koneSameTab, isolateClicks: !!a.isolateClicks, join: a.join || null },
     }));
     areaUnion = areas.map((a) => a.selector).join(', ');
   }
