@@ -15,6 +15,8 @@
     areaBody: true,
     /** 글 목록 제목 (게시판·검색·홈·프로필) */
     areaList: true,
+    /** 게시물 아래 댓글 내용 */
+    areaComment: true,
     /** 16자 미만의 짧은 Base64 (Qw==, 7ZWc6riA 등) */
     shortTokens: true,
     /** 칩·카드의 강조 색상 */

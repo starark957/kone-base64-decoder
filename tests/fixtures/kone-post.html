@@ -8,6 +8,14 @@
     body { font: 15px/1.6 system-ui, 'Malgun Gothic', sans-serif; max-width: 760px; margin: 24px auto; padding: 0 16px; }
     .controls { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
     #post-comment { margin-top: 24px; padding-top: 12px; border-top: 1px solid #ccc; }
+    #post-comment .cursor-pointer { cursor: pointer; padding: 6px 8px; border-radius: 8px; }
+    #post-comment .cursor-pointer:hover { background: rgba(127, 127, 127, .08); }
+    #post-comment [id^="comment-"] [id^="comment-"] { margin-left: 24px; }
+    #post-comment .whitespace-pre-wrap { white-space: pre-wrap; }
+    #post-comment .text-xs { font-size: 12px; margin-right: 6px; }
+    #post-comment img { width: 24px; height: 24px; }
+    #post-comment textarea { width: 100%; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
     /* 코네 다크 모드 흉내: <html class="dark"> */
     html.dark body { background: #0b0b0c; color: #e4e4e7; }
   </style>
@@ -18,6 +26,7 @@
     <button id="toggle-enabled">켜기·끄기</button>
     <button id="rewrite-title">제목 텍스트 바꾸기 (프레임워크 갱신 흉내)</button>
     <button id="swap-body">본문 통째로 교체 (게시물 이동 흉내)</button>
+    <button id="more-comments">댓글 더 불러오기 흉내</button>
   </div>
 
   <div class="mx-auto w-full px-4">
@@ -45,7 +54,146 @@
         <textarea id="ta">7JWI64WV7ZWY7IS47JqU</textarea>
       </div>
     </div>
-    <div id="post-comment"><p id="c1">댓글: 7JWI64WV7ZWY7IS47JqU</p></div>
+    <!-- 댓글: 2026-12-14 코네 댓글 구조를 본뜸. 닉네임·ID는 모두 가짜다.
+         행(cursor-pointer)의 onclick은 코네 댓글 행의 클릭 처리 흉내로, 눌린 횟수를 data-row-clicks에 센다. -->
+    <div id="post-comment" class="mb-4 flex scroll-mt-28 flex-col gap-2 pt-4">
+      <div class="mb-2 flex justify-between gap-2">
+        <div class="flex items-center gap-2"><div class="font-semibold">댓글 6개</div><button type="button">오래된순</button></div>
+        <button type="button">댓글 쓰기</button>
+      </div>
+      <div class="flex w-full flex-col" id="comment-list">
+        <!-- 문장 댓글 + 답글 하나 -->
+        <div tabindex="-1" class="relative flex w-full scroll-mt-24 outline-none" id="comment-90001">
+          <div class="relative flex w-(--gutter) shrink-0 flex-col items-center"><a class="shrink-0" href="/u/fake_user_01" aria-label="가짜닉네임1"><img src="data:," alt=""></a></div>
+          <div class="flex min-w-0 flex-1 flex-col">
+            <div class="flex min-w-0 cursor-pointer flex-col rounded-lg px-2 py-2" id="row-text" data-row-clicks="0" onclick="this.dataset.rowClicks = Number(this.dataset.rowClicks) + 1">
+              <div class="flex min-h-6 min-w-0 items-center gap-1">
+                <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <div class="flex items-center gap-1"><a class="contents" href="/u/fake_user_01"><span class="truncate text-xs font-medium">가짜닉네임1</span></a></div>
+                  <span class="text-xs text-muted-foreground" id="time-text">59분 전</span>
+                </div>
+                <div class="ms-auto flex shrink-0 items-center"><button type="button">추천</button><button type="button">비추천</button><button type="button" aria-label="댓글 작업">⋯</button></div>
+              </div>
+              <div class="max-w-full">
+                <div class="overflow-hidden text-sm [overflow-wrap:anywhere] whitespace-pre-wrap" id="c-text">좋은 글 감사합니다 7JWI64WV7ZWY7IS47JqU</div>
+              </div>
+              <button type="button" class="sr-only">답글</button>
+            </div>
+            <!-- 답글: 같은 [id^="comment-"] 구조가 부모 댓글 블록 안쪽에 들어간다(2026-12-15 확인) -->
+            <div tabindex="-1" class="relative flex w-full scroll-mt-24 outline-none" id="comment-90006">
+              <div class="relative flex w-(--gutter) shrink-0 flex-col items-center"><a class="shrink-0" href="/u/fake_user_06" aria-label="가짜닉네임6"><img src="data:," alt=""></a></div>
+              <div class="flex min-w-0 flex-1 flex-col">
+                <div class="flex min-w-0 cursor-pointer flex-col rounded-lg px-2 py-2" id="row-reply" data-row-clicks="0" onclick="this.dataset.rowClicks = Number(this.dataset.rowClicks) + 1">
+                  <div class="flex min-h-6 min-w-0 items-center gap-1">
+                    <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                      <div class="flex items-center gap-1"><a class="contents" href="/u/fake_user_06"><span class="truncate text-xs font-medium">가짜닉네임6</span></a></div>
+                      <span class="text-xs text-muted-foreground">10분 전</span>
+                    </div>
+                    <div class="ms-auto flex shrink-0 items-center"><button type="button">추천</button><button type="button">비추천</button></div>
+                  </div>
+                  <div class="max-w-full">
+                    <div class="overflow-hidden text-sm [overflow-wrap:anywhere] whitespace-pre-wrap" id="c-reply">64u16riA7J6F64uI64uk</div>
+                  </div>
+                  <button type="button" class="sr-only">답글</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 주소 댓글. 닉네임이 Base64처럼 생겼다(TU9NTw → MOMO) -->
+        <div tabindex="-1" class="relative flex w-full scroll-mt-24 outline-none" id="comment-90002">
+          <div class="relative flex w-(--gutter) shrink-0 flex-col items-center"><a class="shrink-0" href="/u/fake_user_02" aria-label="TU9NTw"><img src="data:," alt=""></a></div>
+          <div class="flex min-w-0 flex-1 flex-col">
+            <div class="flex min-w-0 cursor-pointer flex-col rounded-lg px-2 py-2" id="row-url" data-row-clicks="0" onclick="this.dataset.rowClicks = Number(this.dataset.rowClicks) + 1">
+              <div class="flex min-h-6 min-w-0 items-center gap-1">
+                <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <div class="flex items-center gap-1"><a class="contents" href="/u/fake_user_02"><span class="truncate text-xs font-medium" id="nick-b64">TU9NTw</span></a></div>
+                  <span class="text-xs text-muted-foreground">45분 전</span>
+                </div>
+                <div class="ms-auto flex shrink-0 items-center"><button type="button">추천</button><button type="button">비추천</button></div>
+              </div>
+              <div class="max-w-full">
+                <div class="overflow-hidden text-sm [overflow-wrap:anywhere] whitespace-pre-wrap" id="c-url">링크 aHR0cHM6Ly9leGFtcGxlLmNvbS9jb21tZW50</div>
+              </div>
+              <button type="button" class="sr-only">답글</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 여러 줄 댓글: 76자마다 줄바꿈된 긴 Base64.
+             실제 코네(Svelte)는 여러 줄 댓글을 줄마다 별도 텍스트 노드로 그리고, 줄 사이에 주석 노드와 "\n" 텍스트 노드를 둔다
+             (2026-12-15 확인). 그 모양대로 <!----> 주석을 넣어 줄마다 텍스트 노드가 나뉘게 했다. -->
+        <div tabindex="-1" class="relative flex w-full scroll-mt-24 outline-none" id="comment-90003">
+          <div class="relative flex w-(--gutter) shrink-0 flex-col items-center"><a class="shrink-0" href="/u/fake_user_03" aria-label="가짜닉네임3"><img src="data:," alt=""></a></div>
+          <div class="flex min-w-0 flex-1 flex-col">
+            <div class="flex min-w-0 cursor-pointer flex-col rounded-lg px-2 py-2" data-row-clicks="0" onclick="this.dataset.rowClicks = Number(this.dataset.rowClicks) + 1">
+              <div class="flex min-h-6 min-w-0 items-center gap-1">
+                <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <div class="flex items-center gap-1"><a class="contents" href="/u/fake_user_03"><span class="truncate text-xs font-medium">가짜닉네임3</span></a></div>
+                  <span class="text-xs text-muted-foreground">30분 전</span>
+                </div>
+                <div class="ms-auto flex shrink-0 items-center"><button type="button">추천</button><button type="button">비추천</button></div>
+              </div>
+              <div class="max-w-full">
+                <div class="overflow-hidden text-sm [overflow-wrap:anywhere] whitespace-pre-wrap" id="c-multi"><!----><!----><!---->긴 글 올립니다<!---->
+<!---->7J20IOuMk+q4gOydgCDspITrsJTqv4jrkJwg6ri0IEJhc2U2NCDsmIjsi5zsnoXri4jri6QuIOuM<!---->
+<!---->k+q4gCDsubjsl5Ag67aZ7JesIOuEo+ycvOuptCDsnbztnZTsl6zshK8g6riA7J6Q66eI64ukIOyk<!---->
+<!---->hOydtCDrsJTrgIzslrQg7Jes65+sIOykhOuhnCDrs7TsnoXri4jri6Qu<!---->
+<!---->끝<!----></div>
+              </div>
+              <button type="button" class="sr-only">답글</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 코네콘(스티커) 댓글: 글 대신 이미지 -->
+        <div tabindex="-1" class="relative flex w-full scroll-mt-24 outline-none" id="comment-90004">
+          <div class="relative flex w-(--gutter) shrink-0 flex-col items-center"><a class="shrink-0" href="/u/fake_user_04" aria-label="가짜닉네임4"><img src="data:," alt=""></a></div>
+          <div class="flex min-w-0 flex-1 flex-col">
+            <div class="flex min-w-0 cursor-pointer flex-col rounded-lg px-2 py-2" data-row-clicks="0" onclick="this.dataset.rowClicks = Number(this.dataset.rowClicks) + 1">
+              <div class="flex min-h-6 min-w-0 items-center gap-1">
+                <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <div class="flex items-center gap-1"><a class="contents" href="/u/fake_user_04"><span class="truncate text-xs font-medium">가짜닉네임4</span></a></div>
+                  <span class="text-xs text-muted-foreground">20분 전</span>
+                </div>
+                <div class="ms-auto flex shrink-0 items-center"><button type="button">추천</button><button type="button">비추천</button></div>
+              </div>
+              <div class="max-w-full">
+                <div class="flex p-0.5" id="c-kcon"><div class="size-25"><img src="data:," alt="7JWI64WV7ZWY7IS47JqU"></div></div>
+              </div>
+              <button type="button" class="sr-only">답글</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 수정한 댓글 -->
+        <div tabindex="-1" class="relative flex w-full scroll-mt-24 outline-none" id="comment-90005">
+          <div class="relative flex w-(--gutter) shrink-0 flex-col items-center"><a class="shrink-0" href="/u/fake_user_05" aria-label="가짜닉네임5"><img src="data:," alt=""></a></div>
+          <div class="flex min-w-0 flex-1 flex-col">
+            <div class="flex min-w-0 cursor-pointer flex-col rounded-lg px-2 py-2" data-row-clicks="0" onclick="this.dataset.rowClicks = Number(this.dataset.rowClicks) + 1">
+              <div class="flex min-h-6 min-w-0 items-center gap-1">
+                <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <div class="flex items-center gap-1"><a class="contents" href="/u/fake_user_05"><span class="truncate text-xs font-medium">가짜닉네임5</span></a></div>
+                  <span class="text-xs text-muted-foreground">5분 전</span>
+                  <span class="text-xs text-muted-foreground" id="edited-mark">(3분 전 수정됨)</span>
+                </div>
+                <div class="ms-auto flex shrink-0 items-center"><button type="button">추천</button><button type="button">비추천</button></div>
+              </div>
+              <div class="max-w-full">
+                <div class="overflow-hidden text-sm [overflow-wrap:anywhere] whitespace-pre-wrap" id="c-edited">수정: 6rOg66eI7JuM7JqU</div>
+              </div>
+              <button type="button" class="sr-only">답글</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- 입력창 -->
+      <div class="relative flex w-full min-w-0 flex-col gap-2">
+        <div data-slot="field"><div data-slot="input-group"><textarea data-slot="input-group-control" id="comment-input" placeholder="댓글을 입력하세요...">7JWI64WV7ZWY7IS47JqU</textarea></div></div>
+        <div class="flex justify-end"><button type="button">코네콘</button><button type="button" disabled>게시</button></div>
+      </div>
+    </div>
   </div>
 
   <script src="chrome-stub.js"></script>
@@ -73,6 +221,14 @@
     const titleNode = document.querySelector('#post-article h1').firstChild;
     document.getElementById('rewrite-title').onclick = () => {
       titleNode.data = '새 게시물 7IOIIOygnOuqqQ==';
+    };
+    document.getElementById('more-comments').onclick = () => {
+      const c = document.getElementById('comment-90005').cloneNode(true);
+      c.id = 'comment-90007';
+      c.querySelector('#c-edited').id = 'c-late';
+      c.querySelector('#edited-mark').remove();
+      c.querySelector('#c-late').textContent = '나중에: 7IOI66GcIOuLrOumsCDrjJPquIDsnoXri4jri6Q=';
+      document.getElementById('comment-list').append(c);
     };
     document.getElementById('swap-body').onclick = () => {
       document.querySelector('.article-prose').innerHTML =
