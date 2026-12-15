@@ -325,6 +325,26 @@
   }
 
   /**
+   * 여러 노드에 나뉜 줄을 이어 붙인 문자열에서 줄바꿈으로 나뉜 Base64 구간만 찾는다(이슈 #26).
+   * 규칙은 findWrapped(PR #23)를 그대로 쓴다: 줄 너비 MIN_WRAP_WIDTH자 이상·4의 배수, 마지막 줄을 뺀 줄은 같은 너비,
+   * 모든 줄이 각자 풀리면 잇지 않음(이어 붙여야 더 깊이 풀릴 때만 잇는다), 빈 줄이 끼면 끊김, 첫 줄 앞·마지막 줄 뒤의 글 허용.
+   * 줄 목록(문자열 배열)을 주면 "\n"으로 이어 붙여 본다. 구간 위치는 이어 붙인 문자열 기준이다.
+   * @param {string | string[]} textOrLines
+   * @returns {Array<{ start: number, end: number, original: string, text: string, depth: number }>}
+   */
+  function findJoined(textOrLines, opts = AREA.body) {
+    const text = Array.isArray(textOrLines) ? textOrLines.join('\n') : textOrLines;
+    if (!text) return [];
+    return findWrapped(text, opts).map((w) => ({
+      start: w.start,
+      end: w.end,
+      original: w.original,
+      text: tidy(w.decoded.text, opts),
+      depth: w.decoded.depth,
+    }));
+  }
+
+  /**
    * 텍스트 안의 Base64 구간을 모두 찾아 디코딩한다. 결과 글자는 tidy로 다듬은 것이다.
    * 줄바꿈으로 나뉜 긴 Base64(findWrapped)는 줄마다 따로 보지 않고 한 구간으로 돌려준다.
    * 구간은 앞에서부터 차례대로이고 겹치지 않는다.
@@ -391,7 +411,21 @@
     }
   }
 
-  const base64 = { CANDIDATE, AREA, MAX_DEPTH, isShort, looksNatural, isCandidate, tryDecode, decodeDeep, tidy, findMatches, isHttpUrl };
+  const base64 = {
+    CANDIDATE,
+    AREA,
+    MAX_DEPTH,
+    MIN_WRAP_WIDTH,
+    isShort,
+    looksNatural,
+    isCandidate,
+    tryDecode,
+    decodeDeep,
+    tidy,
+    findMatches,
+    findJoined,
+    isHttpUrl,
+  };
 
   if (typeof module === 'object' && module.exports) module.exports = base64;
   else root.B64D = Object.assign(root.B64D || {}, { base64 });
