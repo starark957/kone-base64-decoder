@@ -27,6 +27,7 @@
     <button id="rewrite-title">제목 텍스트 바꾸기 (프레임워크 갱신 흉내)</button>
     <button id="swap-body">본문 통째로 교체 (게시물 이동 흉내)</button>
     <button id="more-comments">댓글 더 불러오기 흉내</button>
+    <button id="rewrite-split-line">여러 줄 댓글의 줄 하나 바꾸기 (프레임워크 갱신 흉내)</button>
   </div>
 
   <div class="mx-auto w-full px-4">
@@ -52,13 +53,32 @@
         <pre id="pre-code"><code>x = Qw==; y = 7ZWcIQ==; 7JWI64WV7ZWY7IS47JqU</code></pre>
         <p id="p-link">링크 안: <a href="#link">7JWI64WV7ZWY7IS47JqU</a></p>
         <textarea id="ta">7JWI64WV7ZWY7IS47JqU</textarea>
+        <!-- 여러 줄 Base64: tiptap은 붙여 넣은 줄을 줄마다 <p>로 그린다(2026-12-15 확인, 이슈 #26).
+             76자 줄 4개로, 첫 줄과 마지막 줄만 혼자 풀리고 가운데 두 줄은 혼자 풀리지 않는다. -->
+        <p id="p-split-before">아래는 줄바꿈된 긴 Base64입니다</p>
+        <p id="p-split-1">7J20IOuMk+q4gOydgCDspITrsJTqv4jrkJwg6ri0IEJhc2U2NCDtmZXsnbjsmqnsnoXri4jri6Qu</p>
+        <p id="p-split-2">IOyXrOufrCDspITroZwg64KY64mcIOuNqeyWtOumrOulvCDtlZjrgpjroZwg7J207Ja0IOu2meyX</p>
+        <p id="p-split-3">rCDtkoAg7IiYIOyeiOuKlOyngCDrtIXri4jri6QuIOqwgOyatOuNsCDspITsnYAg7Zi87J6Q7ISc</p>
+        <p id="p-split-4">IO2SgOumrOyngCDslYrsirXri4jri6QuIOyEseqzteyeheuLiOuLpC4=</p>
+        <p id="p-split-after">본문 끝 문단</p>
+        <hr>
+        <!-- 잇지 않는 경우: 줄마다 따로 쓴 Base64 문장(64자, 각자 풀림)이 이어진 <p> -->
+        <p id="p-each-1">6rCA64KY64uk652866eI67CU7IKs7JWE7J6Q7LCo7Lm07YOA7YyM7ZWY6rCA64KY</p>
+        <p id="p-each-2">7ZWY7YyM7YOA7Lm07LCo7J6Q7JWE7IKs67CU66eI652864uk64KY6rCA7ZWY7YyM</p>
+        <hr>
+        <!-- 잇지 않는 경우: 빈 <p>가 끼인 넓은 줄 (위 4줄 사이에 빈 문단) -->
+        <p id="p-gap-1">7J20IOuMk+q4gOydgCDspITrsJTqv4jrkJwg6ri0IEJhc2U2NCDtmZXsnbjsmqnsnoXri4jri6Qu</p>
+        <p id="p-gap-2">IOyXrOufrCDspITroZwg64KY64mcIOuNqeyWtOumrOulvCDtlZjrgpjroZwg7J207Ja0IOu2meyX</p>
+        <p id="p-gap-empty"></p>
+        <p id="p-gap-3">rCDtkoAg7IiYIOyeiOuKlOyngCDrtIXri4jri6QuIOqwgOyatOuNsCDspITsnYAg7Zi87J6Q7ISc</p>
+        <p id="p-gap-4">IO2SgOumrOyngCDslYrsirXri4jri6QuIOyEseqzteyeheuLiOuLpC4=</p>
       </div>
     </div>
     <!-- 댓글: 2026-12-14 코네 댓글 구조를 본뜸. 닉네임·ID는 모두 가짜다.
          행(cursor-pointer)의 onclick은 코네 댓글 행의 클릭 처리 흉내로, 눌린 횟수를 data-row-clicks에 센다. -->
     <div id="post-comment" class="mb-4 flex scroll-mt-28 flex-col gap-2 pt-4">
       <div class="mb-2 flex justify-between gap-2">
-        <div class="flex items-center gap-2"><div class="font-semibold">댓글 6개</div><button type="button">오래된순</button></div>
+        <div class="flex items-center gap-2"><div class="font-semibold">댓글 9개</div><button type="button">오래된순</button></div>
         <button type="button">댓글 쓰기</button>
       </div>
       <div class="flex w-full flex-col" id="comment-list">
@@ -123,7 +143,8 @@
 
         <!-- 여러 줄 댓글: 76자마다 줄바꿈된 긴 Base64.
              실제 코네(Svelte)는 여러 줄 댓글을 줄마다 별도 텍스트 노드로 그리고, 줄 사이에 주석 노드와 "\n" 텍스트 노드를 둔다
-             (2026-12-15 확인). 그 모양대로 <!----> 주석을 넣어 줄마다 텍스트 노드가 나뉘게 했다. -->
+             (2026-12-15 확인). 그 모양대로 <!----> 주석을 넣어 줄마다 텍스트 노드가 나뉘게 했다.
+             76자 줄이 한글 글자 중간에서 끊겨 어느 줄도 혼자서는 풀리지 않는다. 이슈 #26부터 줄을 이어 한 덩어리로 푼다. -->
         <div tabindex="-1" class="relative flex w-full scroll-mt-24 outline-none" id="comment-90003">
           <div class="relative flex w-(--gutter) shrink-0 flex-col items-center"><a class="shrink-0" href="/u/fake_user_03" aria-label="가짜닉네임3"><img src="data:," alt=""></a></div>
           <div class="flex min-w-0 flex-1 flex-col">
@@ -141,6 +162,73 @@
 <!---->k+q4gCDsubjsl5Ag67aZ7JesIOuEo+ycvOuptCDsnbztnZTsl6zshK8g6riA7J6Q66eI64ukIOyk<!---->
 <!---->hOydtCDrsJTrgIzslrQg7Jes65+sIOykhOuhnCDrs7TsnoXri4jri6Qu<!---->
 <!---->끝<!----></div>
+              </div>
+              <button type="button" class="sr-only">답글</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 여러 줄 댓글(이슈 #26 예시 원문): 76자 줄 4개, 첫 줄과 마지막 줄만 혼자 풀린다. 실제 코네 모양대로 줄마다 텍스트 노드이고 줄 사이에 주석과 "\n" 텍스트 노드가 있다. -->
+        <div tabindex="-1" class="relative flex w-full scroll-mt-24 outline-none" id="comment-90008">
+          <div class="relative flex w-(--gutter) shrink-0 flex-col items-center"><a class="shrink-0" href="/u/fake_user_08" aria-label="가짜닉네임8"><img src="data:," alt=""></a></div>
+          <div class="flex min-w-0 flex-1 flex-col">
+            <div class="flex min-w-0 cursor-pointer flex-col rounded-lg px-2 py-2" id="row-split" data-row-clicks="0" onclick="this.dataset.rowClicks = Number(this.dataset.rowClicks) + 1">
+              <div class="flex min-h-6 min-w-0 items-center gap-1">
+                <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <div class="flex items-center gap-1"><a class="contents" href="/u/fake_user_08"><span class="truncate text-xs font-medium">가짜닉네임8</span></a></div>
+                  <span class="text-xs text-muted-foreground">15분 전</span>
+                </div>
+                <div class="ms-auto flex shrink-0 items-center"><button type="button">추천</button><button type="button">비추천</button></div>
+              </div>
+              <div class="max-w-full">
+                <div class="overflow-hidden text-sm [overflow-wrap:anywhere] whitespace-pre-wrap" id="c-split"><!----><!----><!---->긴 글 올립니다<!---->
+<!---->7J20IOuMk+q4gOydgCDspITrsJTqv4jrkJwg6ri0IEJhc2U2NCDtmZXsnbjsmqnsnoXri4jri6Qu<!---->
+<!---->IOyXrOufrCDspITroZwg64KY64mcIOuNqeyWtOumrOulvCDtlZjrgpjroZwg7J207Ja0IOu2meyX<!---->
+<!---->rCDtkoAg7IiYIOyeiOuKlOyngCDrtIXri4jri6QuIOqwgOyatOuNsCDspITsnYAg7Zi87J6Q7ISc<!---->
+<!---->IO2SgOumrOyngCDslYrsirXri4jri6QuIOyEseqzteyeheuLiOuLpC4=<!---->
+<!---->끝<!----></div>
+              </div>
+              <button type="button" class="sr-only">답글</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 잇지 않는 경우: 서로 다른 두 댓글에 나뉜 줄(앞 두 줄). 다른 댓글과는 잇지 않는다. -->
+        <div tabindex="-1" class="relative flex w-full scroll-mt-24 outline-none" id="comment-90009">
+          <div class="relative flex w-(--gutter) shrink-0 flex-col items-center"><a class="shrink-0" href="/u/fake_user_09" aria-label="가짜닉네임9"><img src="data:," alt=""></a></div>
+          <div class="flex min-w-0 flex-1 flex-col">
+            <div class="flex min-w-0 cursor-pointer flex-col rounded-lg px-2 py-2" data-row-clicks="0" onclick="this.dataset.rowClicks = Number(this.dataset.rowClicks) + 1">
+              <div class="flex min-h-6 min-w-0 items-center gap-1">
+                <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <div class="flex items-center gap-1"><a class="contents" href="/u/fake_user_09"><span class="truncate text-xs font-medium">가짜닉네임9</span></a></div>
+                  <span class="text-xs text-muted-foreground">12분 전</span>
+                </div>
+                <div class="ms-auto flex shrink-0 items-center"><button type="button">추천</button><button type="button">비추천</button></div>
+              </div>
+              <div class="max-w-full">
+                <div class="overflow-hidden text-sm [overflow-wrap:anywhere] whitespace-pre-wrap" id="c-cross-a"><!----><!----><!---->7J20IOuMk+q4gOydgCDspITrsJTqv4jrkJwg6ri0IEJhc2U2NCDtmZXsnbjsmqnsnoXri4jri6Qu<!---->
+<!---->IOyXrOufrCDspITroZwg64KY64mcIOuNqeyWtOumrOulvCDtlZjrgpjroZwg7J207Ja0IOu2meyX<!----></div>
+              </div>
+              <button type="button" class="sr-only">답글</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 잇지 않는 경우: 서로 다른 두 댓글에 나뉜 줄(뒤 두 줄) -->
+        <div tabindex="-1" class="relative flex w-full scroll-mt-24 outline-none" id="comment-90010">
+          <div class="relative flex w-(--gutter) shrink-0 flex-col items-center"><a class="shrink-0" href="/u/fake_user_10" aria-label="가짜닉네임10"><img src="data:," alt=""></a></div>
+          <div class="flex min-w-0 flex-1 flex-col">
+            <div class="flex min-w-0 cursor-pointer flex-col rounded-lg px-2 py-2" data-row-clicks="0" onclick="this.dataset.rowClicks = Number(this.dataset.rowClicks) + 1">
+              <div class="flex min-h-6 min-w-0 items-center gap-1">
+                <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <div class="flex items-center gap-1"><a class="contents" href="/u/fake_user_10"><span class="truncate text-xs font-medium">가짜닉네임10</span></a></div>
+                  <span class="text-xs text-muted-foreground">11분 전</span>
+                </div>
+                <div class="ms-auto flex shrink-0 items-center"><button type="button">추천</button><button type="button">비추천</button></div>
+              </div>
+              <div class="max-w-full">
+                <div class="overflow-hidden text-sm [overflow-wrap:anywhere] whitespace-pre-wrap" id="c-cross-b"><!----><!----><!---->rCDtkoAg7IiYIOyeiOuKlOyngCDrtIXri4jri6QuIOqwgOyatOuNsCDspITsnYAg7Zi87J6Q7ISc<!---->
+<!---->IO2SgOumrOyngCDslYrsirXri4jri6QuIOyEseqzteyeheuLiOuLpC4=<!----></div>
               </div>
               <button type="button" class="sr-only">답글</button>
             </div>
@@ -229,6 +317,12 @@
       c.querySelector('#edited-mark').remove();
       c.querySelector('#c-late').textContent = '나중에: 7IOI66GcIOuLrOumsCDrjJPquIDsnoXri4jri6Q=';
       document.getElementById('comment-list').append(c);
+    };
+    // 프레임워크가 여러 줄 댓글의 줄 노드 하나의 내용만 바꾸는 경우(이슈 #26).
+    // 처리 전에 #c-multi의 두 번째 Base64 줄 텍스트 노드를 잡아 둔다(텍스트 노드 순서: 글, "\n", 줄1, "\n", 줄2, …).
+    const multiLine = [...document.getElementById('c-multi').childNodes].filter((n) => n.nodeType === Node.TEXT_NODE)[4];
+    document.getElementById('rewrite-split-line').onclick = () => {
+      multiLine.data = '이 줄은 프레임워크가 다시 그렸습니다';
     };
     document.getElementById('swap-body').onclick = () => {
       document.querySelector('.article-prose').innerHTML =
