@@ -87,6 +87,8 @@ function sandbox() {
     '[ "$n" -ge "${FAKE_NPX_OK_AT:-1}" ]',
   ].join('\n'));
   fake('gh', [
+    // RELEASE_NOTES.md 내용 요청: FAKE_NOTES가 있으면 그 내용, 없으면 404처럼 실패
+    'case "$*" in *contents/RELEASE_NOTES.md*) [ -n "${FAKE_NOTES+x}" ] || exit 1; printf "%s" "$FAKE_NOTES"; exit 0 ;; esac',
     'case "$1 $2" in',
     '  "api "*) [ -n "${FAKE_STATES:-}" ] && printf "%s\\n" "$FAKE_STATES"; exit 0 ;;',
     '  "release view") printf "%s" "${FAKE_BODY:-}"; exit 0 ;;',
@@ -278,6 +280,39 @@ test('release: 초안을 zip 없이 만들고, 사용자가 쓴 노트는 덮어
 
     r = sb.run(script, { ...env, VERSION: '' });
     assert.equal(r.code, 1);
+  } finally {
+    sb.cleanup();
+  }
+});
+
+test('release: 초안 노트는 RELEASE_NOTES.md에서 가져오고 자동 줄을 아래에 붙인다', () => {
+  const script = step('release.yml', 'draft-release', '초안 Release 만들기·갱신');
+  const sb = sandbox();
+  const env = { GH_REPO: 'o/r', VERSION: '1.2.3', SHA256: 'f00', FAKE_STATES: '' };
+  /** gh release create에 넘긴 노트 파일 내용 */
+  const notesOf = (r) => fs.readFileSync(/--notes-file (\S+)/.exec(r.calls[0])[1], 'utf8');
+  try {
+    let r = sb.run(script, { ...env, FAKE_NOTES: '# 1.2.3\r\n\r\n## 변경 사항\r\n- 고침\r\n' });
+    assert.equal(r.code, 0, r.out);
+    assert.equal(
+      notesOf(r),
+      '## 변경 사항\n- 고침\n\n- 커밋: abc123\n' +
+        '- 스토어용 zip: Actions 실행 https://github.com/o/r/actions/runs/42 의 artifact (SHA256 `f00`)\n',
+    );
+
+    // 다른 버전의 노트, 파일 없음: 경고하고 자동 줄만
+    for (const extra of [{ FAKE_NOTES: '# 1.2.2\n- 지난 노트\n' }, {}]) {
+      r = sb.run(script, { ...env, ...extra });
+      assert.equal(r.code, 0, r.out);
+      assert.match(r.out, /::warning::RELEASE_NOTES\.md/);
+      assert.match(notesOf(r), /^- 커밋: abc123\n- 스토어용 zip: /);
+    }
+
+    // 자동 줄뿐인 초안은 노트를 넣어 새로 쓴다
+    r = sb.run(script, { ...env, FAKE_STATES: 'draft', FAKE_BODY: '- 커밋: old\n', FAKE_NOTES: '# 1.2.3\n- 고침\n' });
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.calls[0], /^gh release edit v1\.2\.3 --target abc123 --notes-file /);
+    assert.match(notesOf(r), /^- 고침\n\n- 커밋: abc123\n/);
   } finally {
     sb.cleanup();
   }
