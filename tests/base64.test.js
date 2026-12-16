@@ -150,6 +150,22 @@ test.describe('바꿔야 하는 문자열', () => {
     assert.equal(only('a29uZQ 입니다').text, 'kone'); // kone에서 패딩을 뗀 6자
   });
 
+  // 같은 게시물에서 1.2.0이 풀지 못한 것(이슈 #31)
+  const ACRONYM_NAMES = {
+    R2V1bGltWUtVTg: 'GeulimYKUN', UmVkUmFpblNGTQ: 'RedRainSFM', // 끝에 대문자 약어
+    UkRyZWFtZXI: 'RDreamer', // 앞에 대문자 약어
+    dGFLT0l5YWtp: 'taKOIyaki', // 가운데 대문자 약어
+    UmXvvJpJQQ: 'Re：IA', // 전각 쌍점(U+FF1A)으로 낱말 구분
+  };
+
+  test('코네 실제 작가 이름: 대문자 약어·전각 쌍점', () => {
+    for (const [token, text] of Object.entries(ACRONYM_NAMES)) {
+      assert.equal(enc(text).replace(/=+$/, ''), token);
+      assert.equal(only(`글 ${token} 끝`).text, text, token);
+      assert.equal(only(token, AREA.title).text, text, token);
+    }
+  });
+
   test('글자 뒤에 숫자만 붙은 이름은 숫자가 많아도 (예전처럼)', () => {
     assert.equal(only('YTI3NjI3MTQy', AREA.title).text, 'a27627142');
     assert.equal(only('anVuZTIwMTU 작품', AREA.title).text, 'june2015'); // 패딩을 뗀 11자
@@ -198,6 +214,23 @@ test.describe('그대로 둬야 하는 문자열', () => {
       'U29MRQ', // SoLE: 끝에 대문자 둘
       'eUNEMQ', // yCD1
       'DQl0T2E', // \r\ttOa: 앞에 공백 문자
+    ]) {
+      none(`글 ${s} 끝`);
+      none(s, AREA.title);
+    }
+  });
+  test('패딩 없는 짧은 덩어리: 대문자 약어가 낀 모양이라도 이름 같지 않으면 그대로', () => {
+    for (const s of [
+      'bm9KVXI', // noJUr: 4자 이상 낱말 없음
+      'am9VQWZr', // joUAfk: 4자 이상 낱말 없음
+      'WFlPZ3Fr', // XYOgqk: 자음 3개 연속
+      'T3lwbVJE', // OypmRD: 자음 3개 연속(y 포함)
+      'Vnh1Vk9r', // VxuVOk: 4자 이상 낱말 없음
+      'Wk10b2k', // ZMtoi: 7자 미만
+      'WE5vYW4', // XNoan: 7자 미만
+      'UU5leGk', // QNexi: 7자 미만
+      'TFZtYW0', // LVmam: 7자 미만
+      'clM6ZlQ', // rS:fT: 반각 쌍점은 나누지 않음
     ]) {
       none(`글 ${s} 끝`);
       none(s, AREA.title);
