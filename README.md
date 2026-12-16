@@ -47,8 +47,10 @@ Chrome, Edge, 삼성 인터넷(PC) 등 Chromium 계열 브라우저에서 동작
     - `manifest.json`, `package.json`, `package-lock.json`의 버전이 같은지
     - 아직 쓰지 않은 태그이고, 최신 태그보다 높은지
     - 브랜치 이름(`release/<버전>`)과 버전이 같은지
+    - `RELEASE_NOTES.md`의 첫 줄이 `# <버전>`이고 노트 내용이 있는지
   - Playwright 브라우저 설치는 러너 apt 저장소의 일시 오류에 대비해 3번까지 다시 시도합니다.
-- **배포:** `main`에 반영되면 Actions(`.github/workflows/release.yml`)가 테스트 뒤 zip을 만들어 그 실행의 artifact `kone-base64-decoder-<버전>`(90일 보관)으로 올리고, GitHub Release 초안 `v<버전>`을 만듭니다. Release에는 zip을 붙이지 않습니다(불변 릴리스라 게시 뒤 첨부 파일을 뺄 수 없음). 초안을 게시할 때 태그가 생깁니다.
+- **배포:** `main`에 반영되면 Actions(`.github/workflows/release.yml`)가 테스트 뒤 zip을 만들어 그 실행의 artifact `kone-base64-decoder-<버전>`(90일 보관)으로 올리고, GitHub Release 초안 `v<버전>`을 만듭니다. 초안의 노트는 `RELEASE_NOTES.md`에서 첫 줄을 뺀 내용이고, 그 아래에 커밋과 스토어용 zip 줄이 붙습니다.
+  Release에는 zip을 붙이지 않습니다(불변 릴리스라 게시 뒤 첨부 파일을 뺄 수 없음). 초안을 게시할 때 태그가 생깁니다.
 - **스토어 자동 배포:** Release를 게시하면 Actions(`.github/workflows/store.yml`)가 그 태그로 다시 빌드·테스트한 zip을 Chrome 웹 스토어에 올리고 심사에 제출합니다. 승인되면 스토어가 자동으로 공개합니다.
   - 인증은 GitHub OIDC → Google Workload Identity Federation → 서비스 계정 가장으로 합니다. 저장소 secret이나 서비스 계정 키는 쓰지 않습니다.
   - Google 쪽 provider는 이 저장소(repository_id `1473202849`)의 `release` 이벤트에서 도는 `store.yml@refs/tags/v*` 실행만 받습니다. 태그는 저장소 소유자만 만들 수 있으므로 Release 게시가 곧 배포 승인입니다.
@@ -64,6 +66,7 @@ Chrome, Edge, 삼성 인터넷(PC) 등 Chromium 계열 브라우저에서 동작
 - **버전:** [SemVer](https://semver.org/lang/ko/) `주.부.수`를 따릅니다. 버그 수정과 놓친 Base64를 풀도록 감지 규칙을 고친 것은 수(`1.2.0` → `1.2.1`), 기능 추가·새 영역이나 새 형식 감지는 부(`1.1.0` → `1.2.0`), 크게 바뀌면 주(`2.0.0`)를 올립니다. 앞자리를 올리면 뒷자리는 0으로 돌립니다.
   - 한 번 게시한 버전 번호는 다시 쓰지 않습니다. 불변 릴리스라 태그 이름을 재사용할 수 없고(1.0.2가 이렇게 막혔습니다), 스토어도 같은 버전을 받지 않습니다.
   - 버전은 `release/<x.y.z>` 브랜치에서 `manifest.json`, `package.json`, `package-lock.json`을 함께 올립니다.
+  - 같은 브랜치에서 `RELEASE_NOTES.md`를 이번 버전의 노트로 바꿉니다(첫 줄 `# <x.y.z>`, 사용자에게 보이는 변경만). 릴리스 PR 승인 때 노트도 함께 검토합니다.
 - **패키징:** `npm run pack` → `dist/kone-base64-decoder-<버전>.zip`. manifest.json, icons/, src/만 넣습니다. 버전은 manifest.json과 package.json을 함께 올립니다.
 - **구조:** 코네 화면 구조에 의존하는 선택자는 `src/content/selectors.js` 한 곳에 모았습니다. 감지·디코딩 로직은 `src/lib/base64.js`에 있고 DOM에 의존하지 않습니다.
 - **스토어 자료:** 등록 문구와 개인정보 답변은 `store/listing.md`에 있습니다. 스크린샷과 홍보 타일은 `node scripts/store-shots.js`로 `store/images/`에 다시 만듭니다. 헤드리스 Chrome·Edge를 쓰고, 브라우저를 못 찾으면 `BROWSER` 환경 변수로 경로를 지정합니다. 글꼴은 [Pretendard](https://github.com/orioncactus/pretendard)를 먼저 쓰고, 설치돼 있지 않으면 맑은 고딕을 씁니다.

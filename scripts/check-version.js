@@ -2,6 +2,7 @@
 // - SemVer `주.부.수` 형식이고 manifest.json·package.json·package-lock.json이 같은 값인지
 // - 이미 쓴 태그(v<버전>)나 다시 쓸 수 없는 버전이 아닌지, 기존 태그보다 높은지
 // - 브랜치 이름(release/<버전>, hotfix/<버전>)과 같은지
+// - RELEASE_NOTES.md의 첫 줄이 `# <버전>`이고 그 아래 노트가 있는지(초안 Release의 노트가 된다)
 // 외부 패키지 없이 Node 기본 모듈과 git만 쓴다.
 'use strict';
 
@@ -35,10 +36,26 @@ function tagsFromLsRemote(text) {
 }
 
 /**
- * @param {{manifest: string, pkg: string, lock: string, tags: string[], headRef?: string, retired?: string[]}} o
+ * 릴리스 노트 파일 검사. 첫 줄은 `# <버전>`, 그 아래에 빈 줄이 아닌 내용이 있어야 한다.
+ * @param {string | null} notes RELEASE_NOTES.md 내용(없으면 null)
  * @returns {string[]} 오류 목록(비면 통과)
  */
-function checkVersion({ manifest, pkg, lock, tags, headRef = '', retired = RETIRED }) {
+function checkNotes(notes, version) {
+  if (notes === null) return ['RELEASE_NOTES.md가 없습니다. 이번 버전의 릴리스 노트를 쓰세요.'];
+  const [first = '', ...rest] = notes.replace(/^\uFEFF/, '').split(/\r?\n/);
+  if (first.trim() !== `# ${version}`) {
+    return [`RELEASE_NOTES.md 첫 줄이 "# ${version}"이 아닙니다(지금: "${first.trim()}"). 이번 버전의 노트로 바꾸세요.`];
+  }
+  if (!rest.some((l) => l.trim())) return ['RELEASE_NOTES.md에 노트 내용이 없습니다.'];
+  return [];
+}
+
+/**
+ * @param {{manifest: string, pkg: string, lock: string, tags: string[], headRef?: string, retired?: string[], notes?: string | null}} o
+ *   notes를 넘기지 않으면(undefined) 릴리스 노트는 보지 않는다.
+ * @returns {string[]} 오류 목록(비면 통과)
+ */
+function checkVersion({ manifest, pkg, lock, tags, headRef = '', retired = RETIRED, notes }) {
   const errors = [];
   const version = manifest;
   if (!parse(version)) {
@@ -55,6 +72,7 @@ function checkVersion({ manifest, pkg, lock, tags, headRef = '', retired = RETIR
   }
   const m = /^(?:release|hotfix)\/(.+)$/.exec(headRef);
   if (m && m[1] !== version) errors.push(`브랜치 ${headRef}와 버전 ${version}이 다릅니다.`);
+  if (notes !== undefined) errors.push(...checkNotes(notes, version));
   return errors;
 }
 
@@ -62,6 +80,7 @@ function main() {
   const root = path.join(__dirname, '..');
   const read = (f) => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8'));
   const lockJson = read('package-lock.json');
+  const notesPath = path.join(root, 'RELEASE_NOTES.md');
   const repo = process.env.GITHUB_REPOSITORY || 'starark957/kone-base64-decoder';
   const lsRemote = execFileSync('git', ['ls-remote', '--tags', `https://github.com/${repo}.git`], { encoding: 'utf8' });
   const input = {
@@ -70,6 +89,7 @@ function main() {
     lock: lockJson.packages?.['']?.version ?? lockJson.version,
     tags: tagsFromLsRemote(lsRemote),
     headRef: process.env.GITHUB_HEAD_REF || '',
+    notes: fs.existsSync(notesPath) ? fs.readFileSync(notesPath, 'utf8') : null,
   };
   const errors = checkVersion(input);
   console.log(`버전 ${input.manifest}, 기존 태그: ${input.tags.map((t) => `v${t}`).join(', ') || '없음'}`);
@@ -80,4 +100,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { checkVersion, tagsFromLsRemote, RETIRED };
+module.exports = { checkVersion, checkNotes, tagsFromLsRemote, RETIRED };

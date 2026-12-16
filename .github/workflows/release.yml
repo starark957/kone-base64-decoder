@@ -2,6 +2,7 @@
 # Release에는 zip을 붙이지 않는다(불변 릴리스라 게시 뒤에는 첨부 파일을 뺄 수 없다).
 # 스토어에 올릴 zip은 이 워크플로 실행의 artifact에서 받는다.
 # 게시(태그 생성)는 하지 않는다. 사용자가 GitHub 화면에서 초안을 게시할 때 태그가 생긴다.
+# 초안의 노트는 RELEASE_NOTES.md(릴리스 PR에서 쓰고 승인받은 것)에서 가져온다.
 name: release
 
 on:
@@ -114,8 +115,19 @@ jobs:
           fi
           TAG="v$VERSION"
 
+          # 노트: RELEASE_NOTES.md(첫 줄 "# <버전>"을 뺀 나머지) 아래에 커밋·스토어용 zip 줄을 붙인다.
+          # 파일이 없거나 다른 버전의 노트면 경고하고 자동 줄만 쓴다(main 대상 PR에서 check-version.js가 미리 막는다).
           NOTES="$(mktemp)"
-          cat > "$NOTES" <<EOF
+          SRC="$(mktemp)"
+          if gh api -H "Accept: application/vnd.github.raw+json" \
+              "repos/$GH_REPO/contents/RELEASE_NOTES.md?ref=$GITHUB_SHA" > "$SRC" 2>/dev/null \
+            && [ "$(head -n 1 "$SRC" | tr -d '\r' | sed 's/^\xEF\xBB\xBF//')" = "# $VERSION" ]; then
+            tail -n +2 "$SRC" | tr -d '\r' | sed '/./,$!d' > "$NOTES"
+            printf '\n' >> "$NOTES"
+          else
+            echo "::warning::RELEASE_NOTES.md가 없거나 첫 줄이 \"# $VERSION\"이 아니어서 자동 노트만 씁니다."
+          fi
+          cat >> "$NOTES" <<EOF
           - 커밋: $GITHUB_SHA
           - 스토어용 zip: Actions 실행 $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID 의 artifact (SHA256 \`$SHA256\`)
           EOF
