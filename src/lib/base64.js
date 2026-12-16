@@ -94,9 +94,29 @@
   /** 가나와 한자 덩어리 */
   const JAPANESE_RUN = /[\u{3040}-\u{30ff}\u{4e00}-\u{9fff}]+/u;
 
-  /** 대문자 경계로 나눈 조각마다 모음이 있고 자음이 4개 이상 이어지지 않는지. 대문자뿐이면 약어로 본다. */
+  /**
+   * 소문자 낱말 앞·사이·뒤에 대문자 약어가 하나 낀 모양 (RDreamer, GeulimYKUN, RedRainSFM, taKOIyaki).
+   * 덩어리를 약어(대문자만)와 낱말(대문자 하나까지 + 소문자)로 나눠 본다:
+   * - 7자 이상(5~6자는 무작위 ID와 구별되지 않는다: `ZMtoi`, `XNoan`)
+   * - 약어는 정확히 하나, 4자 이상인 낱말이 하나는 있어야 한다(`noJUr`, `joUAfk`는 받지 않음)
+   * - 낱말은 모두 2자 이상이고 모음이 있으며 자음이 3개 이어지지 않는다(y도 자음으로 센다. `XYOgqk`, `OypmRD`는 받지 않음)
+   */
+  function isAcronymRun(run) {
+    const segs = run.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+/g);
+    if (run.length < 7 || !segs || segs.join('') !== run) return false;
+    const acronyms = segs.filter((s) => /^[A-Z]+$/.test(s));
+    const words = segs.filter((s) => /[a-z]/.test(s));
+    if (acronyms.length !== 1 || words.length === 0) return false;
+    if (!words.some((w) => w.length >= 4)) return false;
+    return words.every((w) => w.length >= 2 && /[aeiou]/i.test(w) && !/[^aeiou]{3}/i.test(w));
+  }
+
+  /**
+   * 대문자 경계로 나눈 조각마다 모음이 있고 자음이 4개 이상 이어지지 않는지. 대문자뿐이면 약어로 본다.
+   * LATIN_RUN 모양이 아니면 대문자 약어가 하나 낀 이름인지 본다(isAcronymRun).
+   */
   function isLatinRun(run) {
-    if (!LATIN_RUN.test(run)) return false;
+    if (!LATIN_RUN.test(run)) return isAcronymRun(run);
     if (run === run.toUpperCase()) return true; // 약어·대문자 이름 (ROIROIMMD, LMSK)
     return run
       .split(/(?=[A-Z])/)
@@ -153,14 +173,17 @@
    * 풀어도 깨진 글자 조합이 나오므로, 흔한 글자로 된 낱말 모양의 결과만 받는다.
    * - 한글: 흔히 쓰는 음절로만 된 낱말 (안녕, 번역본)
    * - 일본어·한자: 가나와 흔히 쓰는 한자 (ヒカリ, 古い, 東京)
-   * - 영어: 낱말 모양 (Hello!, Osanai, ROIROIMMD, Vast3D, Tir_Al), 일본어를 붙인 이름 (CANずめ)
+   * - 영어: 낱말 모양 (Hello!, Osanai, ROIROIMMD, Vast3D, Tir_Al), 일본어를 붙인 이름 (CANずめ),
+   *   대문자 약어가 하나 낀 이름 (RDreamer, GeulimYKUN, taKOIyaki. `noJUr`, `XYOgqk`, 7자 미만 `ZMtoi`는 받지 않음)
+   * 낱말은 띄어쓰기와, 뒤에 글자가 오는 전각 쌍점 `：`으로 나눈다(Re：IA).
+   * 반각 쌍점 `:`은 나누지 않는다(나누면 무작위 ID `clM6ZlQ`가 `rS:fT`로 풀린다).
    */
   function looksNatural(text) {
     if (/^\s|[\t\r]/.test(text)) return false; // 앞 공백·탭·CR (끝 줄바꿈은 echo | base64라 받는다)
     const t = text.trim();
     if (HANGUL_TEXT.test(t)) return [...t].every((c) => !/[가-힣]/.test(c) || common().hangul.has(c));
     if (JAPANESE_TEXT.test(t)) return isCommonJapanese(t);
-    return t.split(' ').every(isNaturalWord);
+    return t.split(/ |：(?=\S)/).every(isNaturalWord);
   }
 
   /** 디코딩 전 1차 필터: 길이, 패딩, 문자 종류. */
