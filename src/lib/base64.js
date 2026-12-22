@@ -325,32 +325,100 @@
     return lines;
   }
 
+  const ASCII = /^[\u0000-\u007F]+$/;
+  const HTTP_SCHEME = /^https?:\/\//i;
+
+  /**
+   * 모든 줄이 각자 풀려도 표준 너비(64·76)로 줄바꿈된 긴 ASCII 주소인지 본다.
+   * 둘째 줄부터 새 주소가 시작하거나 마지막 줄이 짧으면(주소 다음 줄에 비밀번호를 따로 인코딩해 쓴 글과
+   * 구별하기 위함) 잇지 않는다.
+   */
+  function isWrappedAsciiUrl(lines, decoded, each) {
+    const width = lines[0].length;
+    if (width !== 64 && width !== 76) return false;
+    if (!ASCII.test(decoded.text) || !isHttpUrl(decoded.text)) return false;
+    if (each.slice(1).some((d) => HTTP_SCHEME.test(d.text.trimStart()))) return false;
+    return !isShort(lines[lines.length - 1]);
+  }
+
+  /**
+   * 마지막 줄이 Base64가 아니라 본문의 낱말로 보이는지 (`PW: 1234`의 PW, `by 작가명`의 by, `file: ...`의 file).
+   * 실제 인코더의 마지막 줄은 패딩을 포함해 4의 배수다. 길이가 우연히 맞아도 한 종류의 글자뿐이면 낱말로 본다.
+   */
+  function isPlainTail(line) {
+    return isBareShort(line) && (line.length % 4 !== 0 || /^(?:[a-z]+|[A-Z]+|[0-9]+)$/.test(line));
+  }
+
+  /** 여러 줄 덩어리에서 마지막 줄과 그 앞 줄바꿈·공백을 뗀다. */
+  function stripLastLine(block) {
+    return block.slice(0, block.lastIndexOf('\n')).trimEnd();
+  }
+
+  /**
+   * 줄바꿈으로 나뉜 Base64 후보 한 덩어리를 판정해 디코딩한다.
+   * - 마지막 줄까지 이으면 풀리지 않거나, 앞줄만 이어도 같은 깊이 이상으로 풀리고 마지막 줄이 낱말로 보이면
+   *   (isPlainTail) 마지막 줄을 본문의 글로 보고 뗀다.
+   *   뗀 뒤 한 줄만 남으면 단일 토큰 처리(CANDIDATE)에 넘기고 여기서는 돌려주지 않는다.
+   * - 줄마다 각자 풀리면(allowShort 설정과 무관하게 판정) 따로 쓴 문장으로 보고 잇지 않는다.
+   *   다만 이어 붙여야 더 깊이 풀리거나(중첩 인코딩), 표준 너비로 줄바꿈된 긴 ASCII 주소는 잇는다.
+   * @returns {{ original: string, decoded: { text: string, depth: number } } | null}
+   */
+  function decodeWrapped(block, opts) {
+    let original = block;
+    let lines = wrappedLines(original);
+    if (!lines) return null;
+
+    let decoded = decodeDeep(lines.join(''), opts);
+    const last = lines[lines.length - 1];
+    if (!decoded) {
+      if (lines.length <= 2) return null;
+      lines = lines.slice(0, -1);
+      original = stripLastLine(original);
+      decoded = decodeDeep(lines.join(''), opts);
+      if (!decoded) return null;
+    } else if (isPlainTail(last)) {
+      const prefix = decodeDeep(lines.slice(0, -1).join(''), opts);
+      if (prefix && prefix.depth >= decoded.depth) {
+        if (lines.length <= 2) return null;
+        lines = lines.slice(0, -1);
+        original = stripLastLine(original);
+        decoded = prefix;
+      }
+    }
+
+    const lineOpts = { ...opts, allowShort: true };
+    const each = lines.map((l) => decodeDeep(l, lineOpts));
+    if (each.every((d) => d && d.depth >= decoded.depth) && !isWrappedAsciiUrl(lines, decoded, each)) {
+      return null;
+    }
+    return { original, decoded };
+  }
+
   /**
    * 줄바꿈으로 나뉜 Base64 구간을 찾아 통째로 디코딩한다.
+   * 마지막 줄이 본문의 일반 낱말이면 떼어 앞줄만 보고(한 줄만 남으면 제외), 모든 줄이 각자 풀리면
+   * 중첩 인코딩이거나 표준 너비(64·76)로 줄바꿈된 긴 ASCII 주소일 때만 잇는다.
    * @returns {Array<{ start: number, end: number, original: string, decoded: { text: string, depth: number } }>}
    */
-  function findWrapped(text, opts) {
+  function findWrapped(text, opts = AREA.body) {
     const out = [];
     if (!/\n/.test(text)) return out;
     WRAPPED.lastIndex = 0;
     let m;
     while ((m = WRAPPED.exec(text)) !== null) {
-      const lines = wrappedLines(m[0]);
-      const decoded = lines && decodeDeep(lines.join(''), opts);
-      if (!decoded) continue;
-      // 줄마다 따로 쓴 Base64 문장일 수 있다. 모든 줄이 각자 풀리면 이어 붙이지 않고 줄마다 본다.
-      // 다만 여러 번 인코딩한 것은 줄마다 풀어도 Base64 조각만 나오므로, 이어 붙여야 더 깊이 풀릴 때는 잇는다.
-      const each = lines.map((l) => decodeDeep(l, opts));
-      if (each.every((d) => d && d.depth >= decoded.depth)) continue;
-      out.push({ start: m.index, end: m.index + m[0].length, original: m[0], decoded });
+      const r = decodeWrapped(m[0], opts);
+      if (!r) continue;
+      out.push({ start: m.index, end: m.index + r.original.length, original: r.original, decoded: r.decoded });
     }
     return out;
   }
 
   /**
    * 여러 노드에 나뉜 줄을 이어 붙인 문자열에서 줄바꿈으로 나뉜 Base64 구간만 찾는다(이슈 #26).
-   * 규칙은 findWrapped(PR #23)를 그대로 쓴다: 줄 너비 MIN_WRAP_WIDTH자 이상·4의 배수, 마지막 줄을 뺀 줄은 같은 너비,
-   * 모든 줄이 각자 풀리면 잇지 않음(이어 붙여야 더 깊이 풀릴 때만 잇는다), 빈 줄이 끼면 끊김, 첫 줄 앞·마지막 줄 뒤의 글 허용.
+   * 규칙은 findWrapped를 그대로 쓴다: 줄 너비 MIN_WRAP_WIDTH자 이상·4의 배수, 마지막 줄을 뺀 줄은 같은 너비,
+   * 마지막 줄이 일반 낱말로 보이면 떼고 앞줄만 판정(두 줄 이상 남을 때만), 모든 줄이 각자 풀리면
+   * allowShort 설정과 무관하게 잇지 않되 중첩 인코딩이거나 표준 너비(64·76)로 줄바꿈된 긴 ASCII 주소는 잇는다.
+   * 빈 줄이 끼면 끊기며 첫 줄 앞·마지막 줄 뒤의 글은 허용한다.
    * 줄 목록(문자열 배열)을 주면 "\n"으로 이어 붙여 본다. 구간 위치는 이어 붙인 문자열 기준이다.
    * @param {string | string[]} textOrLines
    * @returns {Array<{ start: number, end: number, original: string, text: string, depth: number }>}
