@@ -578,3 +578,81 @@ test.describe('여러 노드에 나뉜 줄 잇기 (findJoined)', () => {
     assert.deepEqual(findJoined([EXAMPLE.join('')]), []);
   });
 });
+
+// v1.2.1까지: 패딩 없이 끝난 긴 Base64 바로 다음 줄의 낱말(PW, by, OK)이 마지막 줄로 붙어 링크가 망가졌고,
+// 76자마다 줄을 바꾼 영문 주소는 줄마다 따로 풀려 앞부분만 링크가 됐다.
+test.describe('줄바꿈된 Base64의 마지막 줄 판정과 긴 주소', () => {
+  const wrap = (token, width) => token.match(new RegExp(`.{1,${width}}`, 'g')).join('\n');
+  const texts = (text, opts) => findMatches(text, opts).map((m) => m.text);
+  /** 48바이트 = 64자, 57바이트 = 76자(패딩 없음) */
+  const URL48 = 'https://files.example/d/AbCdEfGhIjKlMnOpQrStUvWx';
+  const URL57 = 'https://files.example/d/AbCdEfGhIjKlMnOpQrStUvWxYz0123456';
+  const URL60 = 'https://files.example/d/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789';
+  const LONG_URL = 'https://files.example/archive/2026/some-very-long-resource-name/download?token=abcdef123456';
+  /** 114바이트 = 76자 두 줄(패딩 없음). 첫 줄만으로는 한글이 중간에서 끊긴다. */
+  const FULL = '오늘은 날씨가 좋아서 공원에 산책을 다녀왔습니다! 정말 즐거운 하루였어요! 산책길!';
+
+  test('전제: 시험 문장의 길이', () => {
+    assert.deepEqual([URL48, URL57, URL60].map((u) => enc(u).length), [64, 76, 80]);
+    assert.deepEqual(wrap(enc(FULL), 76).split('\n').map((l) => l.length), [76, 76]);
+    assert.ok(LONG_URL.length > 57);
+  });
+
+  test('다음 줄의 낱말을 링크에 붙이지 않고 본문에 남긴다', () => {
+    for (const url of [URL48, URL57, URL60]) {
+      for (const tail of ['PW: 1234', 'by 작가명', 'by me', 'ID: abc', 'KEY: x', 'file: a.zip', 'OK', 'Thanks']) {
+        const text = `${enc(url)}\n${tail}`;
+        const m = only(text);
+        assert.equal(m.text, url, tail);
+        assert.equal(text.slice(m.end), `\n${tail}`);
+        assert.deepEqual(findJoined([enc(url), tail]), [], `findJoined ${tail}`);
+      }
+    }
+  });
+
+  test('줄바꿈된 Base64 뒤의 낱말은 떼고 앞의 줄만 잇는다', () => {
+    const wrapped = wrap(enc(FULL), 76);
+    for (const tail of ['PW: 1234', 'by me', 'file: a.zip', 'OK', 'Done']) {
+      const text = `${wrapped}\n${tail}`;
+      const m = only(text);
+      assert.equal(m.text, FULL, tail);
+      assert.equal(m.original, wrapped);
+      assert.deepEqual(findJoined(text).map((j) => j.original), [wrapped], `findJoined ${tail}`);
+    }
+  });
+
+  test('짧은 토큰을 꺼도 다음 줄에 따로 쓴 짧은 Base64를 링크에 붙이지 않는다', () => {
+    const text = `${enc(URL48)}\n${enc('번역본')}`;
+    assert.deepEqual(texts(text), [URL48, '번역본']);
+    assert.deepEqual(texts(text, { ...AREA.body, allowShort: false }), [URL48]);
+  });
+
+  test('76자·64자마다 줄을 바꾼 긴 영문 주소를 한 주소로 푼다', () => {
+    for (const width of [76, 64]) {
+      const text = wrap(enc(LONG_URL), width);
+      const m = only(text);
+      assert.equal(m.text, LONG_URL);
+      assert.equal(m.original, text);
+      assert.ok(isHttpUrl(m.text));
+      assert.equal(findJoined(text.split('\n')).length, 1);
+      assert.equal(only(`${text}\nPW: 1234`).text, LONG_URL);
+    }
+  });
+
+  test('주소 다음 줄에 따로 쓴 Base64는 주소에 붙이지 않는다', () => {
+    const other = 'https://mirror.example/f/1234567890';
+    for (const url of [URL48, URL57]) {
+      for (const next of [other, '비밀번호는 코네입니다', '1234', 'password1', 'pass word is here ok']) {
+        assert.deepEqual(texts(`${enc(url)}\n${enc(next)}`), [url, next], next);
+      }
+    }
+  });
+
+  test('줄바꿈된 영문의 짧은 마지막 줄은 계속 잇는다', () => {
+    // 마지막 줄 4자(3바이트)는 혼자서는 풀리지 않지만 실제 인코더가 만든 모양이다
+    const text = `${'Plain English text that is wrapped by the base64 tool ok '.slice(0, 57)}end`;
+    const token = wrap(enc(text), 76);
+    assert.equal(token.split('\n')[1].length, 4);
+    assert.equal(only(token).text, text);
+  });
+});
