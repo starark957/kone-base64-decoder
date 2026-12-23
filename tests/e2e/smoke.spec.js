@@ -554,6 +554,7 @@ test.describe('사용자 차단', () => {
 
     await nickname('comment-90001').click({ button: 'right' });
     await expect(menuOf(page)).toContainText('가짜닉네임1');
+    await expect(menuOf(page).locator('button')).toHaveText('사용자 차단');
     await page.keyboard.press('Escape');
     await expect(menuOf(page)).toHaveCount(0);
     await expect(page.locator('#row-text')).toBeVisible();
@@ -684,6 +685,7 @@ test.describe('사용자 차단', () => {
       await author.click({ button: 'right' });
       await expect(menu).toBeVisible();
       await expect(menu).toContainText('가짜닉네임1');
+      await expect(menu.locator('button')).toContainText('닉네임 차단'); // 목록에서는 ID를 몰라 범위가 다르다
       await list.keyboard.press('Escape');
       await expect(menu).toHaveCount(0);
       await author.click({ button: 'right' });

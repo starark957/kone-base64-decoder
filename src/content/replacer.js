@@ -87,6 +87,7 @@
       'M5 15H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h9a1 1 0 0 1 1 1v1',
     ],
     check: ['M5 12.5l4.5 4.5L19 7.5'],
+    ban: ['M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z', 'M5.7 5.7l12.6 12.6'],
     revert: ['M3 12a9 9 0 1 0 3-6.7', 'M3 3v6h6'],
   };
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -652,6 +653,6 @@
     root.addEventListener('resize', placePopover);
   }
 
-  const replacer = { decorateArea, decorateTextNode, reconcile, restoreAll, countAll, installClickHandler };
+  const replacer = { decorateArea, decorateTextNode, reconcile, restoreAll, countAll, installClickHandler, icon };
   root.B64D = Object.assign(root.B64D || {}, { replacer });
 })(globalThis);

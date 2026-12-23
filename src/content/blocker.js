@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
 
-  const { selectors, blocklist } = root.B64D;
+  const { selectors, blocklist, replacer } = root.B64D;
 
   const BLOCKED_ATTR = 'data-b64d-blocked';
   const MENU_CLASS = 'b64d-menu';
@@ -93,25 +93,30 @@
 
   function openMenu({ id, nick }, x, y) {
     closeMenu();
+    const el = (tag, name, text) => {
+      const node = document.createElement(tag);
+      node.className = `${MENU_CLASS}-${name}`;
+      if (text) node.textContent = text;
+      return node;
+    };
     menu = document.createElement('div');
     menu.className = MENU_CLASS;
     menu.setAttribute('role', 'dialog');
-    menu.setAttribute('aria-label', '사용자 차단');
-    const name = document.createElement('div');
-    name.className = `${MENU_CLASS}-name`;
-    name.textContent = nick;
-    const note = document.createElement('div');
-    note.className = `${MENU_CLASS}-note`;
-    const scope = id === null ? '닉네임이 같은 글과 댓글을 모두 숨깁니다.' : '이 사용자의 댓글과 목록의 글을 숨깁니다.';
-    note.textContent = `${scope} 해제는 확장 팝업에서 합니다.`;
-    const btn = document.createElement('button');
+    menu.setAttribute('aria-label', '사용자 메뉴');
+
+    // 목록에서 차단하면 닉네임이 같은 다른 사람도 숨겨지므로 이름과 설명으로 구별한다
+    const btn = el('button', 'item');
     btn.type = 'button';
-    btn.textContent = '차단';
+    btn.title = '해제는 확장 팝업에서 합니다';
+    const label = el('span', 'label', id === null ? '닉네임 차단' : '사용자 차단');
+    if (id === null) label.append(el('span', 'note', '닉네임이 같은 사람도 함께 숨깁니다'));
+    btn.append(replacer.icon('ban'), label);
     btn.addEventListener('click', () => {
       closeMenu();
       save(id, nick);
     });
-    menu.append(name, note, btn);
+
+    menu.append(el('div', 'head', '코네 Base64 디코더'), el('div', 'name', nick), btn);
     document.body.append(menu);
     // 화면 밖으로 나가지 않게 커서 옆에 둔다
     menu.style.left = `${Math.max(8, Math.min(x, root.innerWidth - menu.offsetWidth - 8))}px`;

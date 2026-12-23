@@ -52,64 +52,84 @@
   display: none !important;
 }
 
-/* 닉네임 우클릭 메뉴(body 끝에 붙는다) */
+/* 닉네임 우클릭 메뉴(body 끝에 붙는다): 머리글 / 닉네임 / 항목을 가는 선으로 나눈다 */
 .b64d-menu {
   position: fixed;
   z-index: 2147483000;
   box-sizing: border-box;
-  width: 220px;
-  padding: 10px;
-  border: 1px solid rgba(15, 23, 42, 0.14);
-  border-radius: 10px;
+  min-width: 200px;
+  max-width: 280px;
+  padding: 4px 0;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 4px;
   background: #ffffff;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
-  color: #18181b;
-  font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', 'Malgun Gothic', sans-serif;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  color: #212121;
+  font: 15px/1.4 system-ui, -apple-system, 'Segoe UI', 'Malgun Gothic', sans-serif;
   text-align: left;
 }
 
 :root.dark .b64d-menu {
-  border-color: rgba(255, 255, 255, 0.14);
-  background: #1c1f24;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-  color: #e4e4e7;
+  border-color: rgba(255, 255, 255, 0.08);
+  background: #2e2e2e;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+  color: #ffffff;
 }
 
+.b64d-menu .b64d-menu-head,
 .b64d-menu .b64d-menu-name {
   overflow: hidden;
-  font-weight: 700;
+  padding: 7px 16px;
+  color: color-mix(in srgb, currentColor 60%, transparent);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.b64d-menu .b64d-menu-note {
-  margin: 2px 0 8px;
-  font-size: 12px;
-  opacity: 0.65;
-  word-break: keep-all;
+.b64d-menu .b64d-menu-head {
+  font-size: 12.5px;
 }
 
-.b64d-menu button {
-  display: block;
+.b64d-menu .b64d-menu-name,
+.b64d-menu .b64d-menu-item {
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.b64d-menu .b64d-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   width: 100%;
   margin: 0;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 7px;
-  background: #dc2626;
-  color: #ffffff;
+  padding: 9px 16px;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
   font: inherit;
-  font-weight: 600;
+  text-align: left;
   cursor: pointer;
 }
 
-.b64d-menu button:hover {
-  background: #b91c1c;
+.b64d-menu .b64d-menu-item:hover,
+.b64d-menu .b64d-menu-item:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, currentColor 12%, transparent);
 }
 
-.b64d-menu button:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -4px;
+.b64d-menu .b64d-ico {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.b64d-menu .b64d-menu-note {
+  display: block;
+  font-size: 12px;
+  opacity: 0.6;
 }
 
 /* ── 글자로 풀린 결과(제목·목록 제목·본문 문장): 파란 칩 + 왼쪽 강조선 ── */
