@@ -34,7 +34,7 @@
       comment: '#post-comment [id^="comment-"]:not(#comment-list, #comment-input)',
       /** 프로필 링크. 댓글마다 사진 링크와 닉네임 링크가 하나씩 있다. */
       userLink: 'a[href^="/u/"]',
-      /** 게시물 작성자의 프로필 링크. 실제 코네에서 확인하지 못한 추정이다. 맞지 않으면 버튼이 안 붙을 뿐이다. */
+      /** 게시물 작성자의 프로필 링크(2026-12-23 확인) */
       postAuthor: '#post-article header a[href^="/u/"]',
       /**
        * 게시판·검색 목록의 작성자 닉네임(데스크톱·모바일). 목록에는 프로필 링크가 없어 ID를 알 수 없다.

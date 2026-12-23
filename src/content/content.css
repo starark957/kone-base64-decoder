@@ -52,28 +52,7 @@
   display: none !important;
 }
 
-/* 닉네임 옆 '차단' 버튼: 글을 읽는 데 거슬리지 않게 흐리게 둔다 */
-button.b64d-block-btn {
-  flex: none;
-  margin: 0;
-  padding: 1px 6px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font-size: 11px;
-  line-height: 16px;
-  opacity: 0.5;
-  cursor: pointer;
-}
-
-button.b64d-block-btn:hover,
-button.b64d-block-btn:focus-visible {
-  background: color-mix(in srgb, currentColor 12%, transparent);
-  opacity: 1;
-}
-
-/* 글 목록 작성자 이름의 우클릭 메뉴(body 끝에 붙는다) */
+/* 닉네임 우클릭 메뉴(body 끝에 붙는다) */
 .b64d-menu {
   position: fixed;
   z-index: 2147483000;

@@ -1,4 +1,4 @@
-// 차단한 사용자의 댓글과 글 목록의 글을 숨긴다. 차단은 댓글 닉네임 옆의 '차단' 버튼이나, 글 목록 작성자 이름의 우클릭으로 한다.
+// 차단한 사용자의 댓글과 글 목록의 글을 숨긴다. 차단은 닉네임(게시물 작성자, 댓글, 글 목록)을 우클릭해 나오는 메뉴에서 한다.
 // 페이지 노드는 지우거나 옮기지 않고 속성만 붙여 CSS로 숨긴다. 프레임워크가 행을 재사용해도 맞도록 매번 다시 판단한다.
 (function (root) {
   'use strict';
@@ -6,7 +6,6 @@
   const { selectors, blocklist } = root.B64D;
 
   const BLOCKED_ATTR = 'data-b64d-blocked';
-  const BUTTON_CLASS = 'b64d-block-btn';
   const MENU_CLASS = 'b64d-menu';
   const { comment: COMMENT, userLink: USER_LINK } = selectors.block;
 
@@ -35,17 +34,6 @@
     return [row, ...[...comment.children].filter((el) => el !== column)];
   }
 
-  function addButton(link) {
-    const holder = link.parentElement;
-    if (holder.querySelector(`:scope > .${BUTTON_CLASS}`)) return;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = BUTTON_CLASS;
-    btn.textContent = '차단';
-    btn.title = '이 사용자의 댓글과 글 숨기기';
-    holder.append(btn);
-  }
-
   /** 지금 화면에 차단 목록을 적용한다. */
   function apply(index) {
     active = true;
@@ -53,16 +41,9 @@
     for (const comment of document.querySelectorAll(COMMENT)) {
       const link = nameLink(comment);
       if (!link) continue;
-      addButton(link);
       const id = blocklist.userIdFromHref(link.getAttribute('href'));
       if (blocklist.isBlockedUser(index, id, link.textContent.trim())) {
         for (const el of ownParts(comment, link)) hide.add(el);
-      }
-    }
-    for (const link of document.querySelectorAll(selectors.block.postAuthor)) {
-      if (link.textContent.trim()) {
-        addButton(link);
-        break;
       }
     }
     if (index.nicks.size > 0) {
@@ -74,23 +55,11 @@
     for (const el of hide) el.setAttribute(BLOCKED_ATTR, '');
   }
 
-  /** 숨긴 것을 되돌리고 버튼을 없앤다. */
+  /** 숨긴 것을 되돌리고 우클릭을 가로채지 않는다. */
   function clear() {
     active = false;
     closeMenu();
     for (const el of document.querySelectorAll(`[${BLOCKED_ATTR}]`)) el.removeAttribute(BLOCKED_ATTR);
-    for (const btn of document.querySelectorAll(`.${BUTTON_CLASS}`)) btn.remove();
-  }
-
-  async function block(btn) {
-    const link = btn.parentElement.querySelector(USER_LINK);
-    const id = blocklist.userIdFromHref(link?.getAttribute('href'));
-    if (!id) return;
-    const nick = link.textContent.trim();
-    const ok = root.confirm(
-      `'${nick}' 님을 차단할까요?\n\n이 사용자의 댓글과 글 목록의 글이 보이지 않게 됩니다. 확장 아이콘을 누르면 나오는 창에서 해제할 수 있습니다.`,
-    );
-    if (ok) await save(id, nick);
   }
 
   async function save(id, nick) {
@@ -106,8 +75,23 @@
     menu = null;
   }
 
-  /** 글 목록 작성자 이름의 우클릭 메뉴. 목록에는 ID가 없으므로 닉네임으로 차단한다. */
-  function openMenu(nick, x, y) {
+  /**
+   * 우클릭한 곳의 사용자. 닉네임 위가 아니면 null.
+   * 글 목록에는 ID가 없어서 id가 null이고, 닉네임으로 차단한다.
+   */
+  function userAt(target) {
+    const author = target.closest(selectors.block.listAuthor);
+    if (author) return { id: null, nick: author.textContent.trim() };
+    const link = target.closest(USER_LINK);
+    if (!link) return null;
+    // 댓글 내용 속의 프로필 링크나 사진 링크는 닉네임이 아니다
+    const comment = link.closest(COMMENT);
+    if (comment ? nameLink(comment) !== link : !link.matches(selectors.block.postAuthor)) return null;
+    const id = blocklist.userIdFromHref(link.getAttribute('href'));
+    return id && { id, nick: link.textContent.trim() };
+  }
+
+  function openMenu({ id, nick }, x, y) {
     closeMenu();
     menu = document.createElement('div');
     menu.className = MENU_CLASS;
@@ -118,13 +102,14 @@
     name.textContent = nick;
     const note = document.createElement('div');
     note.className = `${MENU_CLASS}-note`;
-    note.textContent = '닉네임이 같은 글과 댓글을 모두 숨깁니다. 해제는 확장 팝업에서 합니다.';
+    const scope = id === null ? '닉네임이 같은 글과 댓글을 모두 숨깁니다.' : '이 사용자의 댓글과 목록의 글을 숨깁니다.';
+    note.textContent = `${scope} 해제는 확장 팝업에서 합니다.`;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = '차단';
     btn.addEventListener('click', () => {
       closeMenu();
-      save(null, nick);
+      save(id, nick);
     });
     menu.append(name, note, btn);
     document.body.append(menu);
@@ -134,17 +119,17 @@
     btn.focus({ preventScroll: true });
   }
 
-  /** 작성자 이름 위의 우클릭만 가로챈다. Shift를 누르면 브라우저 메뉴가 그대로 나온다. */
+  /** 닉네임 위의 우클릭만 가로챈다. Shift를 누르면 브라우저 메뉴가 그대로 나온다. */
   function onContextMenu(e) {
     const target = e.target instanceof Element ? e.target : null;
     if (menu && target && menu.contains(target)) return;
     closeMenu();
     if (!active || e.shiftKey) return;
-    const nick = target?.closest(selectors.block.listAuthor)?.textContent.trim();
-    if (!nick) return;
+    const user = target && userAt(target);
+    if (!user?.nick) return;
     e.preventDefault();
     e.stopPropagation();
-    openMenu(nick, e.clientX, e.clientY);
+    openMenu(user, e.clientX, e.clientY);
   }
 
   function installMenuHandlers() {
@@ -155,24 +140,9 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeMenu();
     }, true);
-    document.addEventListener('scroll', closeMenu, { capture: true, passive: true });
+    // 스크롤로는 닫지 않는다. 스크롤 직후에 우클릭하면 늦게 온 scroll 이벤트가 방금 연 메뉴를 닫는다.
     root.addEventListener('blur', closeMenu);
   }
 
-  /** 댓글 행의 클릭 처리보다 먼저 받도록 문서의 캡처 단계에서 한 번만 단다. */
-  function installClickHandler() {
-    document.addEventListener(
-      'click',
-      (e) => {
-        const btn = e.target instanceof Element ? e.target.closest(`.${BUTTON_CLASS}`) : null;
-        if (!btn) return;
-        e.preventDefault();
-        e.stopPropagation();
-        block(btn);
-      },
-      true,
-    );
-  }
-
-  root.B64D = Object.assign(root.B64D || {}, { blocker: { apply, clear, installClickHandler, installMenuHandlers } });
+  root.B64D = Object.assign(root.B64D || {}, { blocker: { apply, clear, installMenuHandlers } });
 })(globalThis);

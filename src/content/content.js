@@ -42,7 +42,6 @@
   /** 사용자 차단이 켜져 있을 때 바뀌는지 볼 곳 */
   const BLOCK_WATCH = [
     `${selectors.block.comment} ${selectors.block.userLink}`,
-    selectors.block.postAuthor,
     selectors.block.listAuthor,
   ];
 
@@ -138,7 +137,6 @@
   }
 
   replacer.installClickHandler();
-  blocker.installClickHandler();
   blocker.installMenuHandlers();
   observer = new MutationObserver(onMutations);
 

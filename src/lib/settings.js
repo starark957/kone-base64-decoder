@@ -23,7 +23,7 @@
     color: 'blue',
     /** 풀린 주소가 kone.gg면 새 탭 대신 지금 탭에서 열기 */
     koneSameTab: false,
-    /** 차단한 사용자 숨기기와 '차단' 버튼 (목록은 blocklist.js). 자동 디코딩을 꺼도 동작한다. */
+    /** 차단한 사용자 숨기기와 닉네임 우클릭 메뉴 (목록은 blocklist.js). 자동 디코딩을 꺼도 동작한다. */
     blockUsers: true,
   });
 
