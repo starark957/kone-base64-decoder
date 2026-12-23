@@ -654,4 +654,67 @@ test.describe('사용자 차단', () => {
     await expect(page.locator('.b64d-block-btn')).toHaveCount(0);
     await expect(popup.locator('#blocked li')).toHaveCount(1); // 목록은 남는다
   });
+
+  test('글 목록의 작성자 이름을 우클릭하면 차단 버튼이 나오고, 누르면 그 닉네임의 글과 댓글이 사라진다', async () => {
+    const list = await context.newPage();
+    try {
+      await list.goto(LIST_URL);
+      const row = list.locator('a[href$="/r6"]');
+      const author = row.locator('span.align-middle:visible');
+      const menu = list.locator('.b64d-menu');
+      const prevented = (sel) => list.locator(sel).first().evaluate((el) =>
+        !el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+      await expect(list.locator('html')).toHaveAttribute('data-b64d', 'on');
+
+      // 제목 등 다른 곳의 우클릭은 브라우저 메뉴 그대로
+      expect(await prevented('a[href$="/r6"] span.text-ellipsis')).toBe(false);
+      await expect(menu).toHaveCount(0);
+
+      // Esc나 바깥 클릭으로 닫힌다
+      await author.click({ button: 'right' });
+      await expect(menu).toBeVisible();
+      await expect(menu).toContainText('가짜닉네임1');
+      await list.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+      await author.click({ button: 'right' });
+      await list.mouse.click(2, 2);
+      await expect(menu).toHaveCount(0);
+
+      // 다른 이름을 우클릭하면 메뉴가 하나만 남는다
+      await list.locator('a[href$="/r2"] span.align-middle:visible').click({ button: 'right' });
+      await expect(menu).toContainText('작성자2');
+      await author.click({ button: 'right' });
+      await expect(menu).toHaveCount(1);
+      await menu.locator('button').click();
+      await expect(row).toBeHidden();
+      await expect(menu).toHaveCount(0);
+      await expect(list.locator('a[href$="/r2"]')).toBeVisible();
+      expect(list.url()).toBe(LIST_URL); // 글로 이동하지 않는다
+
+      // 모바일 행도 같다
+      await list.setViewportSize({ width: 500, height: 800 });
+      await list.locator('a[href$="/r3"] span.align-middle:visible').click({ button: 'right' });
+      await menu.locator('button').click();
+      await expect(list.locator('a[href$="/r3"]')).toBeHidden();
+
+      // 열려 있던 게시물의 댓글도 닉네임으로 숨긴다
+      await expect(page.locator('#row-text')).toBeHidden();
+      await expect(page.locator('#row-reply')).toBeVisible();
+
+      // 팝업에서 해제하면 돌아온다
+      await popup.bringToFront();
+      const item = popup.locator('#blocked li', { hasText: '가짜닉네임1' });
+      await expect(item.locator('.desc')).toHaveText('닉네임으로 차단');
+      await item.locator('button').click();
+      await expect(row).toBeVisible();
+      await expect(page.locator('#row-text')).toBeVisible();
+
+      // 차단 기능을 끄면 우클릭도 브라우저 메뉴 그대로
+      await popup.locator('label.row', { has: popup.locator('[data-key="blockUsers"]') }).click();
+      await expect(list.locator('a[href$="/r3"]')).toBeVisible();
+      expect(await prevented('a[href$="/r6"] span.align-middle')).toBe(false);
+    } finally {
+      await list.close();
+    }
+  });
 });

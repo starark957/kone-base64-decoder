@@ -139,6 +139,7 @@
 
   replacer.installClickHandler();
   blocker.installClickHandler();
+  blocker.installMenuHandlers();
   observer = new MutationObserver(onMutations);
 
   function start() {

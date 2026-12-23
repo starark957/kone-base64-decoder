@@ -23,7 +23,7 @@
     blockedEmpty.hidden = list.length > 0;
     blocked.hidden = list.length === 0;
     blocked.replaceChildren(
-      ...list.map(({ id, nick }) => {
+      ...list.map(({ key, id, nick }) => {
         const li = document.createElement('li');
         const text = document.createElement('span');
         text.className = 'text';
@@ -32,13 +32,13 @@
         title.textContent = nick || id;
         const desc = document.createElement('span');
         desc.className = 'desc';
-        desc.textContent = id;
+        desc.textContent = id ?? '닉네임으로 차단';
         text.append(title, desc);
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.textContent = '해제';
         btn.setAttribute('aria-label', `${nick || id} 차단 해제`);
-        btn.addEventListener('click', () => blocklist.remove(id));
+        btn.addEventListener('click', () => blocklist.remove(key));
         li.append(text, btn);
         return li;
       }),
