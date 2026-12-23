@@ -82,7 +82,22 @@
     </section>
   </fieldset>
 
-  <!-- 자동 디코딩과 따로 동작하므로 위의 fieldset 밖에 둔다 -->
+  <!-- 메모와 차단은 자동 디코딩과 따로 동작하므로 위의 fieldset 밖에 둔다 -->
+  <section class="group">
+    <h2 class="group-title">사용자 메모</h2>
+    <div class="card list">
+      <label class="row">
+        <span class="text">
+          <span class="title">메모 보이기</span>
+          <span class="desc">적어 둔 메모를 닉네임 옆에 보여 줍니다</span>
+        </span>
+        <span class="switch"><input type="checkbox" data-key="userMemo"><span class="slider" aria-hidden="true"></span></span>
+      </label>
+      <p class="users-empty desc" id="memos-empty">코네에서 닉네임을 우클릭하면 메모할 수 있습니다</p>
+      <ul class="users" id="memos" aria-label="메모한 사용자" hidden></ul>
+    </div>
+  </section>
+
   <section class="group">
     <h2 class="group-title">사용자 차단</h2>
     <div class="card list">
@@ -93,14 +108,16 @@
         </span>
         <span class="switch"><input type="checkbox" data-key="blockUsers"><span class="slider" aria-hidden="true"></span></span>
       </label>
-      <p class="blocked-empty desc" id="blocked-empty">코네에서 닉네임을 우클릭하면 차단할 수 있습니다</p>
-      <ul class="blocked" id="blocked" aria-label="차단한 사용자" hidden></ul>
+      <p class="users-empty desc" id="blocked-empty">코네에서 닉네임을 우클릭하면 차단할 수 있습니다</p>
+      <ul class="users" id="blocked" aria-label="차단한 사용자" hidden></ul>
     </div>
   </section>
 
   <script src="../lib/browser-api.js"></script>
   <script src="../lib/settings.js"></script>
+  <script src="../lib/user-entries.js"></script>
   <script src="../lib/blocklist.js"></script>
+  <script src="../lib/memos.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

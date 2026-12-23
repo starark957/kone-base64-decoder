@@ -1,13 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const blocklist = require('../src/lib/blocklist.js');
+const { userIdFromHref } = require('../src/lib/user-entries.js');
 
 test('프로필 주소에서 사용자 ID를 뽑는다', () => {
-  assert.equal(blocklist.userIdFromHref('/u/fake_user_01'), 'fake_user_01');
-  assert.equal(blocklist.userIdFromHref('https://kone.gg/u/fake_user_01?tab=comments#x'), 'fake_user_01');
-  assert.equal(blocklist.userIdFromHref('/u/%ED%95%9C%EA%B8%80'), '한글');
+  assert.equal(userIdFromHref('/u/fake_user_01'), 'fake_user_01');
+  assert.equal(userIdFromHref('https://kone.gg/u/fake_user_01?tab=comments#x'), 'fake_user_01');
+  assert.equal(userIdFromHref('/u/%ED%95%9C%EA%B8%80'), '한글');
   for (const href of ['/s/somisoft/r1', '/u/', '/u', '', null, undefined, '/u/%E0%A4%A', 'http://[']) {
-    assert.equal(blocklist.userIdFromHref(href), null, String(href));
+    assert.equal(userIdFromHref(href), null, String(href));
   }
 });
 

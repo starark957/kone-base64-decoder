@@ -126,10 +126,100 @@
   stroke-linecap: round;
 }
 
+.b64d-menu .b64d-menu-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .b64d-menu .b64d-menu-note {
   display: block;
   font-size: 12px;
   opacity: 0.6;
+}
+
+/* 메모 입력 칸 */
+.b64d-menu .b64d-menu-form {
+  display: grid;
+  gap: 8px;
+  width: 248px;
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.b64d-menu .b64d-menu-input {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.b64d-menu .b64d-menu-input:focus {
+  outline: 2px solid #3b82f6;
+  outline-offset: -1px;
+}
+
+.b64d-menu .b64d-menu-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.b64d-menu .b64d-menu-btn {
+  margin: 0;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.b64d-menu .b64d-menu-btn:hover,
+.b64d-menu .b64d-menu-btn:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, currentColor 24%, transparent);
+}
+
+/* 닉네임 옆의 메모 (memo-view.js). 길면 줄이고, 전체는 우클릭 메뉴에서 보인다 */
+[data-b64d-memo]::after {
+  content: attr(data-b64d-memo);
+  display: inline-block;
+  overflow: hidden;
+  box-sizing: border-box;
+  max-width: 16em;
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+/* 글 목록의 작성자 칸(span)은 좁다. 메모가 줄을 바꾸거나 칸 밖으로 넘치지 않게 짧게 자른다 */
+span[data-b64d-memo] {
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+:has(> span[data-b64d-memo]) {
+  min-width: 0;
+}
+
+span[data-b64d-memo]::after {
+  max-width: 6em;
 }
 
 /* ── 글자로 풀린 결과(제목·목록 제목·본문 문장): 파란 칩 + 왼쪽 강조선 ── */

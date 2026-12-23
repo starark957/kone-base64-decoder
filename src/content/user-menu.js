@@ -1,0 +1,152 @@
+// 닉네임(게시물 작성자, 댓글, 글 목록)을 우클릭하면 나오는 메뉴: 메모, 차단
+(function (root) {
+  'use strict';
+
+  const { users, blocklist, memos, replacer } = root.B64D;
+
+  const CLASS = 'b64d-menu';
+
+  /** 켜진 기능과 지금 메모. 둘 다 꺼져 있으면 우클릭을 가로채지 않는다. */
+  let state = { block: false, memo: false, memoList: [] };
+  /** 열려 있는 메뉴 { box, editing } */
+  let menu = null;
+
+  function el(tag, name, text) {
+    const node = document.createElement(tag);
+    node.className = `${CLASS}-${name}`;
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  function button(name, text) {
+    const btn = el('button', name, text);
+    btn.type = 'button';
+    return btn;
+  }
+
+  /** 메뉴 항목: 아이콘 + 이름 + 작은 설명 */
+  function item(action, iconName, text, note, onClick) {
+    const btn = button('item');
+    btn.dataset.action = action;
+    const label = el('span', 'label', text);
+    if (note) label.append(el('span', 'note', note));
+    btn.append(replacer.icon(iconName), label);
+    btn.addEventListener('click', onClick);
+    return btn;
+  }
+
+  /** 저장 한도를 넘었거나, 확장이 갱신돼 이 페이지의 스크립트가 저장소를 못 쓰는 경우를 알린다. */
+  async function trySave(promise) {
+    try {
+      await promise();
+    } catch {
+      root.alert('저장하지 못했습니다. 페이지를 새로고침하고 다시 해 보세요. 차단과 메모가 아주 많으면 더 저장할 수 없습니다.');
+    }
+  }
+
+  function close() {
+    menu?.box.remove();
+    menu = null;
+  }
+
+  /** 화면 밖으로 나가지 않게 커서 옆에 둔다. */
+  function place(box, x, y) {
+    box.style.left = `${Math.max(8, Math.min(x, root.innerWidth - box.offsetWidth - 8))}px`;
+    box.style.top = `${Math.max(8, Math.min(y, root.innerHeight - box.offsetHeight - 8))}px`;
+  }
+
+  /** 메뉴 자리에 메모 입력 칸을 연다. */
+  function openEditor(user, x, y) {
+    const current = memos.find(state.memoList, user);
+    const form = el('form', 'form');
+    const input = el('input', 'input');
+    input.type = 'text';
+    input.maxLength = memos.MAX_LENGTH;
+    input.value = current?.text ?? '';
+    input.setAttribute('aria-label', '메모');
+    const cancel = button('btn', '취소');
+    cancel.addEventListener('click', close);
+    const submit = button('btn', '저장');
+    submit.type = 'submit';
+    const buttons = el('div', 'buttons');
+    buttons.append(cancel, submit);
+    // ID 없이 새로 적거나 닉네임으로 저장된 메모를 고칠 때
+    const byNick = current ? current.id === null : user.id === null;
+    const note = byNick ? '닉네임이 같은 사람에게도 보입니다. ' : '';
+    form.append(input, el('div', 'note', `${note}비우고 저장하면 지워집니다.`), buttons);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = input.value;
+      close();
+      trySave(() => memos.save(current, user, text));
+    });
+    menu.editing = true;
+    menu.box.querySelectorAll(`.${CLASS}-item`).forEach((node) => node.remove());
+    menu.box.append(form);
+    place(menu.box, x, y);
+    input.focus({ preventScroll: true });
+    input.select();
+  }
+
+  function open(user, x, y) {
+    close();
+    const box = document.createElement('div');
+    box.className = CLASS;
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', '사용자 메뉴');
+    box.append(el('div', 'head', '코네 Base64 디코더'), el('div', 'name', user.nick));
+    if (state.memo) {
+      box.append(item('memo', 'memo', '메모', memos.find(state.memoList, user)?.text, () => openEditor(user, x, y)));
+    }
+    if (state.block) {
+      // 목록에서 차단하면 닉네임이 같은 다른 사람도 숨겨지므로 이름과 설명으로 구별한다
+      const [text, note] = user.id === null ? ['닉네임 차단', '닉네임이 같은 사람도 함께 숨깁니다'] : ['사용자 차단', ''];
+      const btn = item('block', 'ban', text, note, () => {
+        close();
+        trySave(() => blocklist.add(user.id, user.nick));
+      });
+      btn.title = '해제는 확장 팝업에서 합니다';
+      box.append(btn);
+    }
+    // 메모를 적을 때 페이지의 단축키가 눌리지 않게 한다
+    for (const type of ['keydown', 'keypress', 'keyup']) box.addEventListener(type, (e) => e.stopPropagation());
+    document.body.append(box);
+    menu = { box, editing: false };
+    place(box, x, y);
+    box.querySelector('button').focus({ preventScroll: true });
+  }
+
+  /** 닉네임 위의 우클릭만 가로챈다. Shift를 누르면 브라우저 메뉴가 그대로 나온다. */
+  function onContextMenu(e) {
+    const target = e.target instanceof Element ? e.target : null;
+    if (menu && target && menu.box.contains(target)) return;
+    close();
+    if (!(state.block || state.memo) || e.shiftKey) return;
+    const user = target && users.at(target);
+    if (!user) return;
+    e.preventDefault();
+    e.stopPropagation();
+    open(user, e.clientX, e.clientY);
+  }
+
+  /** 켜진 기능과 메모 목록을 넘겨받는다. */
+  function update(next) {
+    state = next;
+  }
+
+  function install() {
+    document.addEventListener('contextmenu', onContextMenu, true);
+    document.addEventListener('pointerdown', (e) => {
+      if (menu && !menu.box.contains(e.target)) close();
+    }, true);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !e.isComposing) close();
+    }, true);
+    // 스크롤로는 닫지 않는다. 스크롤 직후에 우클릭하면 늦게 온 scroll 이벤트가 방금 연 메뉴를 닫는다.
+    root.addEventListener('blur', () => {
+      if (menu && !menu.editing) close(); // 메모를 적다가 다른 창을 봐도 쓰던 글이 남게 한다
+    });
+  }
+
+  root.B64D = Object.assign(root.B64D || {}, { userMenu: { install, update, close } });
+})(globalThis);

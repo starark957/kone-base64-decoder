@@ -1,15 +1,12 @@
 (function (root) {
   'use strict';
 
-  const { api, settings, blocklist } = root.B64D;
+  const { api, settings, blocklist, memos } = root.B64D;
   const enabled = document.getElementById('enabled');
   const options = document.getElementById('options');
   /** 켜기·끄기 옵션: data-key가 설정 이름 */
   const switches = [...document.querySelectorAll('input[data-key]')];
   const colors = [...document.querySelectorAll('input[name="color"]')];
-
-  const blocked = document.getElementById('blocked');
-  const blockedEmpty = document.getElementById('blocked-empty');
 
   function render(s) {
     enabled.checked = s.enabled;
@@ -18,32 +15,38 @@
     for (const input of colors) input.checked = input.value === s.color;
   }
 
-  /** 차단한 사용자 목록. 닉네임은 페이지에서 온 글자이므로 textContent로만 넣는다. */
-  function renderBlocked(list) {
-    blockedEmpty.hidden = list.length > 0;
-    blocked.hidden = list.length === 0;
-    blocked.replaceChildren(
-      ...list.map(({ key, id, nick }) => {
-        const li = document.createElement('li');
-        const text = document.createElement('span');
-        text.className = 'text';
-        const title = document.createElement('span');
-        title.className = 'title';
-        title.textContent = nick || id;
-        const desc = document.createElement('span');
-        desc.className = 'desc';
-        desc.textContent = id ?? '닉네임으로 차단';
-        text.append(title, desc);
+  /**
+   * 사용자 목록(메모, 차단)을 그린다. 닉네임은 페이지에서 온 글자이므로 textContent로만 넣는다.
+   * describe: 항목 → 작은 글씨, action: 버튼 글자, remove: 버튼을 눌렀을 때 지우는 함수
+   */
+  function renderUsers(name, list, { describe, action, remove }) {
+    const ul = document.getElementById(name);
+    document.getElementById(`${name}-empty`).hidden = list.length > 0;
+    ul.hidden = list.length === 0;
+    ul.replaceChildren(
+      ...list.map((user) => {
+        const span = (className, content) => {
+          const node = document.createElement('span');
+          node.className = className;
+          node.append(...content);
+          return node;
+        };
+        const label = user.nick || user.id;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.textContent = '해제';
-        btn.setAttribute('aria-label', `${nick || id} 차단 해제`);
-        btn.addEventListener('click', () => blocklist.remove(key));
-        li.append(text, btn);
+        btn.textContent = action;
+        btn.setAttribute('aria-label', `${label} ${action}`);
+        btn.addEventListener('click', () => remove(user.key));
+        const li = document.createElement('li');
+        li.append(span('text', [span('title', [label]), span('desc', [describe(user)])]), btn);
         return li;
       }),
     );
   }
+
+  const renderBlocked = (list) =>
+    renderUsers('blocked', list, { describe: (u) => u.id ?? '닉네임으로 차단', action: '해제', remove: blocklist.remove });
+  const renderMemos = (list) => renderUsers('memos', list, { describe: (u) => u.text, action: '삭제', remove: memos.remove });
 
   async function update(patch) {
     render(await settings.save(patch));
@@ -58,6 +61,8 @@
     render(await settings.load());
     renderBlocked(await blocklist.load());
     blocklist.onChange(renderBlocked);
+    renderMemos(await memos.load());
+    memos.onChange(renderMemos);
     enabled.addEventListener('change', () => update({ enabled: enabled.checked }));
     for (const input of switches) {
       input.addEventListener('change', () => update({ [input.dataset.key]: input.checked }));

@@ -28,8 +28,8 @@
      * 답글(대댓글)도 같은 [id^="comment-"] 블록이 부모 댓글 블록 안쪽에 들어가므로 깊이를 제한하지 않는다(2026-12-15 확인).
      */
     comment: '#post-comment [id^="comment-"] .max-w-full > div.whitespace-pre-wrap',
-    /** 사용자 차단에 쓰는 선택자 */
-    block: Object.freeze({
+    /** 사용자를 찾는 선택자 (차단·메모·우클릭 메뉴) */
+    user: Object.freeze({
       /** 댓글 블록. 답글도 같은 블록이 부모 블록 안쪽에 들어간다. */
       comment: '#post-comment [id^="comment-"]:not(#comment-list, #comment-input)',
       /** 프로필 링크. 댓글마다 사진 링크와 닉네임 링크가 하나씩 있다. */
