@@ -47,6 +47,32 @@
   display: none !important;
 }
 
+/* 차단한 사용자의 댓글과 글 목록의 글 (blocker.js) */
+[data-b64d-blocked] {
+  display: none !important;
+}
+
+/* 닉네임 옆 '차단' 버튼: 글을 읽는 데 거슬리지 않게 흐리게 둔다 */
+button.b64d-block-btn {
+  flex: none;
+  margin: 0;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  opacity: 0.5;
+  cursor: pointer;
+}
+
+button.b64d-block-btn:hover,
+button.b64d-block-btn:focus-visible {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  opacity: 1;
+}
+
 /* ── 글자로 풀린 결과(제목·목록 제목·본문 문장): 파란 칩 + 왼쪽 강조선 ── */
 .b64d.b64d-text {
   padding: 0.05em 0.4em 0.05em 0.45em;

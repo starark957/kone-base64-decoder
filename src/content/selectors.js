@@ -28,6 +28,23 @@
      * 답글(대댓글)도 같은 [id^="comment-"] 블록이 부모 댓글 블록 안쪽에 들어가므로 깊이를 제한하지 않는다(2026-12-15 확인).
      */
     comment: '#post-comment [id^="comment-"] .max-w-full > div.whitespace-pre-wrap',
+    /** 사용자 차단에 쓰는 선택자 */
+    block: Object.freeze({
+      /** 댓글 블록. 답글도 같은 블록이 부모 블록 안쪽에 들어간다. */
+      comment: '#post-comment [id^="comment-"]:not(#comment-list, #comment-input)',
+      /** 프로필 링크. 댓글마다 사진 링크와 닉네임 링크가 하나씩 있다. */
+      userLink: 'a[href^="/u/"]',
+      /** 게시물 작성자의 프로필 링크. 실제 코네에서 확인하지 못한 추정이다. 맞지 않으면 버튼이 안 붙을 뿐이다. */
+      postAuthor: '#post-article header a[href^="/u/"]',
+      /**
+       * 게시판·검색 목록의 작성자 닉네임(데스크톱·모바일). 목록에는 프로필 링크가 없어 ID를 알 수 없다.
+       * 홈 화면 미리보기와 프로필의 목록에는 작성자가 표시되지 않는다.
+       */
+      listAuthor: [
+        'a[href*="/s/"] div[title] > div.flex.min-w-0 span.align-middle',
+        'a[href*="/s/"] .md\\:hidden div.justify-between span.align-middle',
+      ].join(', '),
+    }),
     /** 처리하지 않을 요소 */
     skip: 'script, style, noscript, textarea, input, [contenteditable="true"]',
   });

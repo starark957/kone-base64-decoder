@@ -72,7 +72,7 @@
       ['r3', '두 번 U0dWc2JHOD0=', '작성자3'],
       ['r4', '긴 제목 66qp66GdIOygnOuqqSDthYzsiqTtirg', '작성자4'],
       ['r5', '주소 aHR0cHM6Ly9leGFtcGxlLmNvbQ==', '작성자5'],
-      ['r6', '평범한 제목 Test 2024', '작성자6'],
+      ['r6', '평범한 제목 Test 2024', '가짜닉네임1'],
     ];
     document.getElementById('list').innerHTML = page1.map((r) => row(...r)).join('');
 
@@ -100,8 +100,10 @@
   <script src="../../src/lib/browser-api.js"></script>
   <script src="../../src/lib/base64.js"></script>
   <script src="../../src/lib/settings.js"></script>
+  <script src="../../src/lib/blocklist.js"></script>
   <script src="../../src/content/selectors.js"></script>
   <script src="../../src/content/replacer.js"></script>
+  <script src="../../src/content/blocker.js"></script>
   <script src="../../src/content/content.js"></script>
 </body>
 </html>

@@ -14,6 +14,7 @@ const { test, expect, chromium } = require('@playwright/test');
 const ROOT = path.resolve(__dirname, '..', '..');
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
 const POST_URL = 'https://kone.gg/s/e2e/smoke-post';
+const LIST_URL = 'https://kone.gg/s/e2e';
 
 /** 이슈 #26 예시 원문: 76자 줄 4개. 첫 줄과 마지막 줄만 혼자 풀린다(fixture의 #p-split-*, #c-split 등). */
 const SPLIT_LINES = [
@@ -56,6 +57,12 @@ function postFixtureHtml() {
     .replace(/<link rel="stylesheet"[^>]*>/g, '');
 }
 
+/** 목록 fixture: 행을 만드는 인라인 스크립트는 남기고, 불러오는 스크립트(가짜 API·콘텐츠 스크립트)만 뺀다. */
+function listFixtureHtml() {
+  const html = fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', 'kone-list.html'), 'utf8');
+  return html.replace(/<script src=[^>]*><\/script>/g, '').replace(/<link rel="stylesheet"[^>]*>/g, '');
+}
+
 /** @type {import('@playwright/test').BrowserContext} */
 let context;
 let extensionId;
@@ -86,10 +93,14 @@ test.beforeAll(async () => {
   });
 
   const fixture = postFixtureHtml();
+  const listFixture = listFixtureHtml();
   // 웹 요청만 가로챈다. chrome-extension:// 등 브라우저 내부 주소(팝업의 스크립트·CSS)는 그대로 둔다.
   await context.route((url) => /^(https?|wss?):$/.test(url.protocol), (route) => {
     if (route.request().url() === POST_URL) {
       return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: fixture });
+    }
+    if (route.request().url() === LIST_URL) {
+      return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: listFixture });
     }
     return route.abort('blockedbyclient');
   });
@@ -501,5 +512,146 @@ test.describe('여러 노드에 나뉜 Base64', () => {
     await expect(page.locator('#c-cross-b .b64d')).toHaveCount(1);
     await expect(page.locator('#c-cross-b .b64d')).toHaveAttribute('data-b64d-decoded', SPLIT_LAST_ALONE);
     await expect(page.locator('#c-cross-b')).toContainText(SPLIT_LINES[2]);
+  });
+});
+
+test.describe('사용자 차단', () => {
+  /** @type {import('@playwright/test').Page} */
+  let page;
+  /** @type {import('@playwright/test').Page} */
+  let popup;
+
+  const blockButton = (id) => page.locator(`#${id} .b64d-block-btn`).first();
+  /** 차단 버튼을 누르고 확인 창에 답한다. 확인 창의 문구를 돌려준다. */
+  async function clickBlock(id, accept = true) {
+    let message = '';
+    page.once('dialog', (d) => {
+      message = d.message();
+      return accept ? d.accept() : d.dismiss();
+    });
+    await blockButton(id).click();
+    return message;
+  }
+
+  test.beforeEach(async () => {
+    popup = await context.newPage();
+    await popup.goto(`chrome-extension://${await getExtensionId()}/${MANIFEST.action.default_popup}`);
+    page = await context.newPage();
+    await page.goto(POST_URL);
+    await expect(blockButton('comment-90001')).toBeVisible();
+  });
+
+  test.afterEach(async () => {
+    // 다음 테스트에 차단·설정이 남지 않게 한다
+    await popup.evaluate(() => chrome.storage.sync.clear());
+    await page.close();
+    await popup.close();
+  });
+
+  test('댓글마다 버튼이 하나씩 있고, 취소하면 차단하지 않으며 댓글 행 클릭으로 퍼지지 않는다', async () => {
+    const comments = await page.locator('#post-comment [id^="comment-9"]').count();
+    await expect(page.locator('#post-comment .b64d-block-btn')).toHaveCount(comments);
+    expect(await clickBlock('comment-90001', false)).toContain('가짜닉네임1');
+    await expect(page.locator('#row-text')).toBeVisible();
+    await expect(page.locator('#row-text')).toHaveAttribute('data-row-clicks', '0');
+    await expect(popup.locator('#blocked li')).toHaveCount(0);
+    await expect(popup.locator('#blocked-empty')).toBeVisible();
+  });
+
+  test('차단하면 그 사람의 댓글이 사라지고 다른 사람의 답글은 남으며, 풀린 다른 댓글은 그대로다', async () => {
+    await page.locator('#c-url .b64d-toggle').click(); // 차단해도 카드 상태가 초기화되지 않아야 한다
+    await clickBlock('comment-90001');
+    await expect(page.locator('#row-text')).toBeHidden();
+    await expect(page.locator('#comment-90001 > div > a[href="/u/fake_user_01"]')).toBeHidden();
+    await expect(page.locator('#row-reply')).toBeVisible();
+    await expect(page.locator('#c-reply .b64d')).toHaveAttribute('data-b64d-decoded', '답글입니다');
+    await expect(page.locator('#row-url')).toBeVisible();
+    await expect(page.locator('#c-url .b64d-card')).toHaveAttribute('data-b64d-showing', 'original');
+    // 새로고침해도 유지된다
+    await page.reload();
+    await expect(page.locator('#row-text')).toBeHidden();
+    await expect(page.locator('#row-reply')).toBeVisible();
+  });
+
+  test('게시물 머리글에 작성자 프로필 링크가 있으면 거기에도 버튼이 하나 붙는다', async () => {
+    // 실제 코네 머리글의 구조는 확인하지 못했다. 사진 링크와 닉네임 링크가 있다고 가정한다.
+    await page.evaluate(() => {
+      const div = document.createElement('div');
+      div.innerHTML = '<span><a href="/u/fake_author"><img alt=""></a></span><span><a href="/u/fake_author">가짜글쓴이</a></span>';
+      document.querySelector('#post-article header').append(div);
+    });
+    const btn = page.locator('#post-article header .b64d-block-btn');
+    await expect(btn).toHaveCount(1);
+    page.once('dialog', (d) => d.accept());
+    await btn.click();
+    await expect(popup.locator('#blocked li')).toContainText(['가짜글쓴이']);
+  });
+
+  test('답글만 차단하면 부모 댓글은 남고, 나중에 불러온 댓글도 가려진다', async () => {
+    await clickBlock('comment-90006');
+    await expect(page.locator('#row-reply')).toBeHidden();
+    await expect(page.locator('#row-text')).toBeVisible();
+    // 글자가 없는 코네콘 댓글도 차단된다
+    await clickBlock('comment-90004');
+    await expect(page.locator('#c-kcon')).toBeHidden();
+
+    await clickBlock('comment-90005');
+    await page.evaluate(() => {
+      const c = document.getElementById('comment-90005').cloneNode(true);
+      c.id = 'comment-90007';
+      for (const el of c.querySelectorAll('*')) {
+        for (const a of [...el.attributes]) if (a.name.startsWith('data-b64d')) el.removeAttribute(a.name);
+      }
+      c.querySelector('#c-edited').id = 'c-late';
+      document.getElementById('comment-list').append(c);
+    });
+    await expect(page.locator('#c-late')).toBeHidden();
+  });
+
+  test('글 목록에서 닉네임이 같은 글이 사라지고, 행이 재사용되면 다시 판단한다', async () => {
+    await clickBlock('comment-90001');
+    await expect(page.locator('#row-text')).toBeHidden();
+    const list = await context.newPage();
+    try {
+      for (const width of [1200, 500]) { // 데스크톱·모바일 행
+        await list.setViewportSize({ width, height: 800 });
+        await list.goto(LIST_URL);
+        await expect(list.locator('a[href$="/r6"]')).toBeHidden();
+        await expect(list.locator('#list a.row:visible')).toHaveCount(5);
+      }
+      // 프레임워크가 행을 재사용해 작성자 글자만 바꾸는 경우
+      const setAuthor = (row, name) =>
+        list.evaluate(([r, n]) => {
+          for (const s of document.querySelectorAll(`a[href$="/${r}"] span.align-middle`)) s.firstChild.data = n;
+        }, [row, name]);
+      await setAuthor('r6', '다른 사람');
+      await expect(list.locator('a[href$="/r6"]')).toBeVisible();
+      await setAuthor('r2', '가짜닉네임1');
+      await expect(list.locator('a[href$="/r2"]')).toBeHidden();
+    } finally {
+      await list.close();
+    }
+  });
+
+  test('팝업에서 해제하거나 끄면 열린 탭에 바로 돌아오고, 자동 디코딩을 꺼도 차단은 유지된다', async () => {
+    await clickBlock('comment-90001');
+    await clickBlock('comment-90002');
+    await expect(popup.locator('#blocked li')).toHaveCount(2);
+    await expect(popup.locator('#blocked-empty')).toBeHidden();
+
+    await popup.bringToFront(); // 뒤에 있는 탭은 화면 갱신이 느려 클릭이 늦어진다
+    await popup.locator('label.main-toggle').click(); // 자동 디코딩 끄기
+    await expect(page.locator('.b64d')).toHaveCount(0);
+    await expect(page.locator('#row-text')).toBeHidden();
+
+    await popup.locator('#blocked li', { hasText: 'fake_user_01' }).locator('button').click();
+    await expect(page.locator('#row-text')).toBeVisible();
+    await expect(page.locator('#row-url')).toBeHidden();
+    await expect(popup.locator('#blocked li')).toHaveCount(1);
+
+    await popup.locator('label.row', { has: popup.locator('[data-key="blockUsers"]') }).click();
+    await expect(page.locator('#row-url')).toBeVisible();
+    await expect(page.locator('.b64d-block-btn')).toHaveCount(0);
+    await expect(popup.locator('#blocked li')).toHaveCount(1); // 목록은 남는다
   });
 });

@@ -11,6 +11,7 @@ const DEFAULTS = {
   shortTokens: true,
   color: 'blue',
   koneSameTab: false,
+  blockUsers: true,
 };
 
 test('빈 값이면 기본값 (1.0.0과 같은 동작)', () => {
@@ -32,6 +33,7 @@ test('저장된 값이 기본값보다 우선', () => {
     shortTokens: false,
     color: 'pink',
     koneSameTab: true,
+    blockUsers: false,
   };
   assert.deepEqual(settings.normalize(saved), saved);
 });
@@ -66,6 +68,18 @@ test('예전 개발판이 저장한 키(decodeTitles, linkify, minLength 등)는
     includeComments: true,
   });
   assert.deepEqual(s, { ...DEFAULTS, enabled: false });
+});
+
+test('설정과 관계없는 키(차단 목록)만 바뀌면 설정 변경으로 알리지 않는다', async () => {
+  let listener;
+  globalThis.B64D = { api: { storageGet: async () => ({}), onStorageChanged: (cb) => (listener = cb) } };
+  let calls = 0;
+  settings.onChange(() => calls++);
+  listener({ 'block:a': { newValue: { nick: '가', at: 1 } } });
+  listener({ color: { newValue: 'pink' } });
+  await new Promise((r) => setTimeout(r, 5));
+  delete globalThis.B64D;
+  assert.equal(calls, 1);
 });
 
 test.describe('save', () => {

@@ -23,6 +23,8 @@
     color: 'blue',
     /** 풀린 주소가 kone.gg면 새 탭 대신 지금 탭에서 열기 */
     koneSameTab: false,
+    /** 차단한 사용자 숨기기와 '차단' 버튼 (목록은 blocklist.js). 자동 디코딩을 꺼도 동작한다. */
+    blockUsers: true,
   });
 
   const BOOLEAN_KEYS = Object.keys(DEFAULTS).filter((k) => typeof DEFAULTS[k] === 'boolean');
@@ -57,8 +59,9 @@
 
   /** 설정이 바뀔 때마다 새 설정 전체로 cb를 부른다. */
   function onChange(cb) {
-    return root.B64D.api.onStorageChanged(() => {
-      load().then(cb);
+    return root.B64D.api.onStorageChanged((changes) => {
+      // 차단 목록도 같은 저장소에 있다. 그것만 바뀌었을 때 디코딩을 처음부터 다시 하지 않게 한다.
+      if (Object.keys(changes).some((k) => Object.hasOwn(DEFAULTS, k))) load().then(cb);
     });
   }
 
