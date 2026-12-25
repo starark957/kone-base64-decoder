@@ -844,4 +844,63 @@ test.describe('사용자 차단·메모', () => {
     await nickname('comment-90001').click({ button: 'right' });
     await expect(menuOf(page).locator('button')).toHaveText(['메모']);
   });
+
+  /** action을 하고, 그때 나온 안내 창의 문구를 돌려준다. */
+  async function alertFrom(action) {
+    const messages = [];
+    const onDialog = (dialog) => {
+      messages.push(dialog.message());
+      return dialog.accept();
+    };
+    page.on('dialog', onDialog);
+    try {
+      await action();
+      await expect.poll(() => messages.length).toBe(1);
+      return messages[0];
+    } finally {
+      page.off('dialog', onDialog);
+    }
+  }
+
+  test('저장 공간이 가득 차면 차단이나 메모를 지우라고 알린다', async () => {
+    await popup.evaluate(() => {
+      const items = {};
+      for (let i = 0; i < chrome.storage.sync.MAX_ITEMS; i++) items[`block:fake_full_${i}`] = { at: i, nick: '가짜' };
+      return chrome.storage.sync.set(items);
+    });
+    await page.bringToFront();
+    const message = await alertFrom(() => writeMemo(page, nickname('comment-90001'), '가득'));
+    expect(message).toContain('저장 공간이 가득 차서');
+    expect(message).not.toContain('새로고침');
+    await expect(page.locator('[data-b64d-memo]')).toHaveCount(0);
+  });
+
+  test('확장이 갱신된 뒤 새로고침하지 않은 페이지에서는 새로고침하라고 알리고, 새로고침하면 저장된다', async () => {
+    const id = await getExtensionId();
+    const manager = await context.newPage();
+    try {
+      await manager.goto('chrome://extensions/');
+      await manager.evaluate(async (extId) => {
+        await chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true });
+        await chrome.developerPrivate.reload(extId, { failQuietly: true });
+      }, id);
+      // 확장이 갱신되면 열려 있던 팝업 페이지는 닫힌다. afterEach가 쓸 팝업을 다시 연다.
+      await popup.close();
+      popup = await context.newPage();
+      await popup.goto(`chrome-extension://${id}/${MANIFEST.action.default_popup}`);
+      await page.bringToFront();
+
+      const message = await alertFrom(() => writeMemo(page, nickname('comment-90001'), '갱신 뒤'));
+      expect(message).toContain('업데이트되어');
+      expect(message).toContain('페이지를 새로고침');
+      expect(message).not.toContain('저장 공간');
+
+      await page.reload();
+      await expect(page.locator('html')).toHaveAttribute('data-b64d', 'on');
+      await writeMemo(page, nickname('comment-90001'), '새로고침 뒤');
+      await expect(page.locator('#row-text a.contents')).toHaveAttribute('data-b64d-memo', '새로고침 뒤');
+    } finally {
+      await manager.close();
+    }
+  });
 });

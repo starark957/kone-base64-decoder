@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  const { users, blocklist, memos, replacer } = root.B64D;
+  const { api, users, blocklist, memos, replacer } = root.B64D;
 
   const CLASS = 'b64d-menu';
 
@@ -35,12 +35,20 @@
     return btn;
   }
 
-  /** 저장 한도를 넘었거나, 확장이 갱신돼 이 페이지의 스크립트가 저장소를 못 쓰는 경우를 알린다. */
+  /** 저장하지 못한 까닭과 사용자가 할 일 */
+  function saveErrorText(error) {
+    if (!api.isConnected()) return '확장 프로그램이 업데이트되어 저장하지 못했습니다. 페이지를 새로고침하고 다시 해 보세요.';
+    if (api.isStorageFull(error)) {
+      return '저장 공간이 가득 차서 저장하지 못했습니다. 확장 팝업에서 쓰지 않는 차단이나 메모를 지우고 다시 해 보세요.';
+    }
+    return `저장하지 못했습니다. 잠시 뒤에 다시 해 보세요.\n(${error?.message ?? error})`;
+  }
+
   async function trySave(promise) {
     try {
       await promise();
-    } catch {
-      root.alert('저장하지 못했습니다. 페이지를 새로고침하고 다시 해 보세요. 차단과 메모가 아주 많으면 더 저장할 수 없습니다.');
+    } catch (error) {
+      root.alert(saveErrorText(error));
     }
   }
 
