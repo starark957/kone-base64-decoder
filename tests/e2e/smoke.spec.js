@@ -145,15 +145,15 @@ test('게시물의 Base64 문장이 디코딩되어 보인다', async () => {
   const title = page.locator('#post-article header h1');
   await expect(title.locator('.b64d')).toHaveCount(2);
   await expect(title.locator('.b64d').nth(0)).toHaveAttribute('data-b64d-decoded', 'C');
-  await expect(title.locator('.b64d').nth(1)).toHaveAttribute('data-b64d-decoded', 'RedgectX');
+  await expect(title.locator('.b64d').nth(1)).toHaveAttribute('data-b64d-decoded', 'SamplesX');
   await expect(title).toContainText('RJ071591');
 
   // /로 붙은 Base64는 그 조각만, 주소 경로는 그대로
   const slash = page.locator('#p-slash .b64d');
   await expect(slash).toHaveCount(1);
-  await expect(slash).toHaveAttribute('data-b64d-decoded', 'RadRoachHD');
+  await expect(slash).toHaveAttribute('data-b64d-decoded', 'FooMakerHD');
   await expect(page.locator('#p-slash')).toContainText('[후타/');
-  await expect(page.locator('#p-slash')).toContainText('https://example.com/UmFkUm9hY2hIRA==');
+  await expect(page.locator('#p-slash')).toContainText('https://example.com/Rm9vTWFrZXJIRA==');
 
   // 확장 CSS(content.css)가 주입돼 강조선(inset box-shadow)이 그려진다
   await expect(ko).not.toHaveCSS('box-shadow', 'none');
@@ -164,10 +164,10 @@ test('게시물의 Base64 문장이 디코딩되어 보인다', async () => {
   // 패딩을 뗀 짧은 작가 이름은 풀고, Base64가 아닌 이름은 그대로
   const names = page.locator('#p-names .b64d');
   await expect(names).toHaveCount(3);
-  await expect(names.nth(0)).toHaveAttribute('data-b64d-decoded', 'MOMO');
-  await expect(names.nth(1)).toHaveAttribute('data-b64d-decoded', 'Vast3D');
-  await expect(names.nth(2)).toHaveAttribute('data-b64d-decoded', 'CANずめ');
-  await expect(page.locator('#p-names')).toContainText('Blendy, Kaotaro12');
+  await expect(names.nth(0)).toHaveAttribute('data-b64d-decoded', 'FAKE');
+  await expect(names.nth(1)).toHaveAttribute('data-b64d-decoded', 'Fake3D');
+  await expect(names.nth(2)).toHaveAttribute('data-b64d-decoded', 'TOYかな');
+  await expect(page.locator('#p-names')).toContainText('Pencil, Cabbage12');
 
   await page.close();
 });
@@ -214,8 +214,8 @@ test.describe('댓글', () => {
     // 기대값 변경(PR #27 검토): 8 → 9. 2줄짜리 Base64 댓글(#c-two)을 fixture에 더했고, 넓은 줄 후보 기준을
     // 1개로 낮춰 이 댓글이 묶음 1개로 풀린다.
     await expect(page.locator('#post-comment .b64d')).toHaveCount(9);
-    await expect(page.locator('#nick-b64')).toHaveText('TU9NTw');
-    await expect(page.locator('#comment-90002 a[aria-label="TU9NTw"]')).toHaveCount(1);
+    await expect(page.locator('#nick-b64')).toHaveText('RkFLRQ');
+    await expect(page.locator('#comment-90002 a[aria-label="RkFLRQ"]')).toHaveCount(1);
     await expect(page.locator('#time-text')).toHaveText('59분 전');
     await expect(page.locator('#edited-mark')).toHaveText('(3분 전 수정됨)');
     for (const sel of ['#post-comment button', '#c-kcon', '#comment-input', '#comment-90002 .flex.min-h-6']) {
