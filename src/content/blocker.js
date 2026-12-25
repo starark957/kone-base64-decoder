@@ -1,4 +1,4 @@
-// 차단한 사용자의 댓글과 글 목록의 글을 숨긴다.
+// 차단한 사용자의 댓글과 글 목록의 글을 안내 문구로 가리거나 자리까지 없앤다.
 // 페이지 노드는 지우거나 옮기지 않고 속성만 붙여 CSS로 숨긴다. 프레임워크가 행을 재사용해도 맞도록 매번 다시 판단한다.
 (function (root) {
   'use strict';
@@ -8,29 +8,41 @@
   const BLOCKED_ATTR = 'data-b64d-blocked';
 
   /**
+   * BLOCKED_ATTR의 값. 문구와 모양은 content.css에 있다.
+   * - post, comment: 내용을 모두 가리고 그 자리에 "차단한 사용자의 글/댓글"만 보인다
+   * - blank: 보이지 않지만 자리는 남는다(프로필 사진 칸. 없애면 문구와 답글의 줄이 어긋난다)
+   * - gone: 자리까지 없앤다
+   */
+  const GONE = 'gone';
+
+  /**
    * 댓글 하나에서 숨길 요소. 답글이 댓글 블록 안쪽에 들어 있어서 블록을 통째로 숨기면 다른 사람의 답글까지 사라진다.
-   * 닉네임이 든 줄(row)과 그 옆의 프로필 사진 칸만 숨기고 답글은 남긴다.
+   * 닉네임이 든 줄(row)과 그 옆의 프로필 사진 칸(aside)만 숨기고 답글은 남긴다.
    */
   function ownParts(comment, link) {
     const path = [];
     for (let el = link; el !== comment; el = el.parentElement) path.push(el);
     const column = path.at(-1); // 댓글 블록 바로 아래 칸(닉네임 줄·내용과 답글들이 들어 있다)
     const row = path.at(-2) ?? column;
-    return [row, ...[...comment.children].filter((el) => el !== column)];
+    return { row, aside: [...comment.children].filter((el) => el !== column) };
   }
 
-  /** 화면의 사용자들(users.findAll)에 차단 목록을 적용한다. */
-  function apply(users, index) {
-    const hide = new Set();
+  /** 화면의 사용자들(users.findAll)에 차단 목록을 적용한다. noTrace면 안내 문구도 남기지 않는다. */
+  function apply(users, index, noTrace) {
+    /** 숨길 요소 → BLOCKED_ATTR의 값 */
+    const hide = new Map();
     for (const { el, id, nick, comment } of users) {
       if (comment) {
-        if (blocklist.isBlockedUser(index, id, nick)) for (const part of ownParts(comment, el)) hide.add(part);
+        if (!blocklist.isBlockedUser(index, id, nick)) continue;
+        const { row, aside } = ownParts(comment, el);
+        hide.set(row, noTrace ? GONE : 'comment');
+        for (const part of aside) hide.set(part, noTrace ? GONE : 'blank');
       } else if (id === null && blocklist.isBlockedInList(index, nick)) {
-        hide.add(el.closest('a'));
+        hide.set(el.closest('a'), noTrace ? GONE : 'post');
       }
     }
     for (const el of document.querySelectorAll(`[${BLOCKED_ATTR}]`)) if (!hide.has(el)) el.removeAttribute(BLOCKED_ATTR);
-    for (const el of hide) el.setAttribute(BLOCKED_ATTR, '');
+    for (const [el, kind] of hide) el.setAttribute(BLOCKED_ATTR, kind);
   }
 
   function clear() {

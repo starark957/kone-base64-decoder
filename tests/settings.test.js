@@ -12,6 +12,7 @@ const DEFAULTS = {
   color: 'blue',
   koneSameTab: false,
   blockUsers: true,
+  blockNoTrace: false,
   userMemo: true,
 };
 
@@ -35,6 +36,7 @@ test('저장된 값이 기본값보다 우선', () => {
     color: 'pink',
     koneSameTab: true,
     blockUsers: false,
+    blockNoTrace: true,
     userMemo: false,
   };
   assert.deepEqual(settings.normalize(saved), saved);

@@ -80,7 +80,7 @@
     withoutObserver(() => {
       if (current.blockUsers || current.userMemo) {
         const found = users.findAll();
-        if (current.blockUsers) blocker.apply(found, blocked);
+        if (current.blockUsers) blocker.apply(found, blocked, current.blockNoTrace);
         if (current.userMemo) memoView.apply(found, memoList);
       }
       if (areas.length === 0) return;

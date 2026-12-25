@@ -108,7 +108,7 @@
     }
     if (state.block) {
       // 목록에서 차단하면 닉네임이 같은 다른 사람도 숨겨지므로 이름과 설명으로 구별한다
-      const [text, note] = user.id === null ? ['닉네임 차단', '닉네임이 같은 사람도 함께 숨깁니다'] : ['사용자 차단', ''];
+      const [text, note] = user.id === null ? ['닉네임 차단', '닉네임이 같은 사람도 함께 가립니다'] : ['사용자 차단', ''];
       const btn = item('block', 'ban', text, note, () => {
         close();
         trySave(() => blocklist.add(user.id, user.nick));

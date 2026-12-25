@@ -47,9 +47,40 @@
   display: none !important;
 }
 
-/* 차단한 사용자의 댓글과 글 목록의 글 (blocker.js) */
-[data-b64d-blocked] {
+/*
+ * 차단한 사용자의 댓글과 글 목록의 글 (blocker.js)
+ * 기본은 안의 내용을 모두 숨기고 문구만 보인다. 가린 글이 실수로 열리지 않게 클릭도 받지 않는다.
+ */
+[data-b64d-blocked='gone'],
+[data-b64d-blocked='post'] > *,
+[data-b64d-blocked='comment'] > * {
   display: none !important;
+}
+
+[data-b64d-blocked='blank'] {
+  visibility: hidden !important;
+}
+
+[data-b64d-blocked='post'],
+[data-b64d-blocked='comment'] {
+  pointer-events: none !important;
+}
+
+[data-b64d-blocked='post']::before,
+[data-b64d-blocked='comment']::before {
+  display: block;
+  color: color-mix(in srgb, currentColor 50%, transparent);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+[data-b64d-blocked='post']::before {
+  content: '차단한 사용자의 글';
+  padding: 4px 12px;
+}
+
+[data-b64d-blocked='comment']::before {
+  content: '차단한 사용자의 댓글';
 }
 
 /* 닉네임 우클릭 메뉴(body 끝에 붙는다): 머리글 / 닉네임 / 항목을 가는 선으로 나눈다 */

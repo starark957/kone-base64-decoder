@@ -25,6 +25,8 @@
     koneSameTab: false,
     /** 차단한 사용자 숨기기와 우클릭 메뉴의 차단 (목록은 blocklist.js). 자동 디코딩을 꺼도 동작한다. */
     blockUsers: true,
+    /** 차단한 사용자의 글·댓글 자리에 안내 문구도 남기지 않고 없애기 (꺼져 있으면 문구로 가린다) */
+    blockNoTrace: false,
     /** 닉네임 옆에 메모 보이기와 우클릭 메뉴의 메모 (목록은 memos.js). 자동 디코딩을 꺼도 동작한다. */
     userMemo: true,
   });
