@@ -69,9 +69,15 @@
 [data-b64d-blocked='post']::before,
 [data-b64d-blocked='comment']::before {
   display: block;
-  color: color-mix(in srgb, currentColor 50%, transparent);
-  font-size: 13px;
+  color: #52525b; /* 코네의 행은 글자색이 이미 흐린 곳이 있어, 물려받지 않고 정한다 */
+  font-size: 14px;
+  font-weight: 500;
   line-height: 20px;
+}
+
+:root.dark [data-b64d-blocked='post']::before,
+:root.dark [data-b64d-blocked='comment']::before {
+  color: #b4b4bd;
 }
 
 [data-b64d-blocked='post']::before {
