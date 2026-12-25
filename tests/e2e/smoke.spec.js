@@ -538,6 +538,16 @@ test.describe('사용자 차단·메모', () => {
     await expect.poll(() => label(locator)).toMatch(/^"차단한 사용자의 (글|댓글)"$/);
     await expect(locator.locator(':visible')).toHaveCount(0);
   }
+  /** 두 색([r, g, b])의 WCAG 명암비. 반투명한 색은 배경에 섞어 계산한다. */
+  function contrast([r, g, b, alpha = 1], background) {
+    const luminance = (rgb) => {
+      const [x, y, z] = rgb.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * x + 0.7152 * y + 0.0722 * z;
+    };
+    const mixed = [r, g, b].map((v, i) => v * alpha + background[i] * (1 - alpha));
+    const [hi, lo] = [luminance(mixed), luminance(background)].sort((p, q) => q - p);
+    return (hi + 0.05) / (lo + 0.05);
+  }
   async function expectOpen(locator) {
     await expect(locator).toBeVisible();
     await expect.poll(() => label(locator)).toBe('none');
@@ -927,6 +937,18 @@ test.describe('사용자 차단·메모', () => {
       await expectCovered(page.locator('#row-text'));
       expect(await label(row)).toBe('"차단한 사용자의 글"');
       expect(await label(page.locator('#row-text'))).toBe('"차단한 사용자의 댓글"');
+
+      // 행의 글자색이 흐려도 문구는 라이트·다크 모드 모두 잘 읽힌다(명암비 7 이상)
+      for (const [dark, background] of [[false, [255, 255, 255]], [true, [11, 11, 12]]]) {
+        for (const locator of [row, page.locator('#row-text')]) {
+          const color = await locator.evaluate((el, on) => {
+            document.documentElement.classList.toggle('dark', on);
+            el.style.color = 'rgba(128, 128, 128, 0.5)';
+            return getComputedStyle(el, '::before').color;
+          }, dark);
+          expect(contrast(color.match(/[\d.]+/g).map(Number), background), `${color} (dark: ${dark})`).toBeGreaterThanOrEqual(7);
+        }
+      }
 
       // 가린 자리를 눌러도 글이 열리거나 댓글의 클릭 동작이 일어나지 않는다
       for (const [p, locator] of [[list, row], [page, page.locator('#row-text')]]) {
