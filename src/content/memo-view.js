@@ -7,6 +7,18 @@
 
   const MEMO_ATTR = 'data-b64d-memo';
 
+  /** 줄여 보이는 메모도 마우스를 올리면 다 읽을 수 있게 title에도 넣는다. 페이지가 단 title은 건드리지 않는다. */
+  function show(el, text) {
+    const title = el.getAttribute('title');
+    if (title === null || title === el.getAttribute(MEMO_ATTR)) el.setAttribute('title', text);
+    el.setAttribute(MEMO_ATTR, text);
+  }
+
+  function hide(el) {
+    if (el.getAttribute('title') === el.getAttribute(MEMO_ATTR)) el.removeAttribute('title');
+    el.removeAttribute(MEMO_ATTR);
+  }
+
   /** 화면의 사용자들(users.findAll)에 메모를 붙인다. 행이 재사용돼 다른 사람이 된 곳의 메모는 뗀다. */
   function apply(users, list) {
     const shown = new Map();
@@ -16,12 +28,12 @@
         if (memo) shown.set(user.el, memo.text);
       }
     }
-    for (const el of document.querySelectorAll(`[${MEMO_ATTR}]`)) if (!shown.has(el)) el.removeAttribute(MEMO_ATTR);
-    for (const [el, text] of shown) el.setAttribute(MEMO_ATTR, text);
+    for (const el of document.querySelectorAll(`[${MEMO_ATTR}]`)) if (!shown.has(el)) hide(el);
+    for (const [el, text] of shown) show(el, text);
   }
 
   function clear() {
-    for (const el of document.querySelectorAll(`[${MEMO_ATTR}]`)) el.removeAttribute(MEMO_ATTR);
+    for (const el of document.querySelectorAll(`[${MEMO_ATTR}]`)) hide(el);
   }
 
   root.B64D = Object.assign(root.B64D || {}, { memoView: { apply, clear } });

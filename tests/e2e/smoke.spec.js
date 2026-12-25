@@ -803,10 +803,15 @@ test.describe('사용자 차단·메모', () => {
       await writeMemo(list, other, '아주 긴 메모를 적어도 목록의 모양이 그대로인지 확인합니다');
       await expect(other).toHaveAttribute('data-b64d-memo', /아주 긴/);
       expect(await layout()).toEqual({ height: before.height, overflow: false });
+      // 메모가 칸 끝에서 잘리지 않고 줄임표로 줄어들며, 닉네임의 흐린 글자색을 물려받지 않는다. 전체는 마우스를 올리면 보인다.
+      expect(await other.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect(await other.evaluate((el) => getComputedStyle(el, '::after').color !== getComputedStyle(el).color)).toBe(true);
+      await expect(other).toHaveAttribute('title', '아주 긴 메모를 적어도 목록의 모양이 그대로인지 확인합니다');
       await writeMemo(list, other, '목록에서');
       await expect(other).toHaveAttribute('data-b64d-memo', '목록에서');
       await other.evaluate((el) => { el.firstChild.data = '다른 사람'; });
       await expect(other).not.toHaveAttribute('data-b64d-memo', /.*/);
+      await expect(other).not.toHaveAttribute('title', /.*/);
 
       await author.click({ button: 'right' });
       await menuOf(list).locator('[data-action="block"]').click();
