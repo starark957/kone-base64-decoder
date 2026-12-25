@@ -25,6 +25,8 @@
     koneSameTab: false,
     /** 차단한 사용자 숨기기와 닉네임 우클릭 메뉴 (목록은 blocklist.js). 자동 디코딩을 꺼도 동작한다. */
     blockUsers: true,
+    /** 차단한 사용자의 글·댓글 자리에 안내 문구도 남기지 않고 없애기 (꺼져 있으면 문구로 가린다) */
+    blockNoTrace: false,
   });
 
   const BOOLEAN_KEYS = Object.keys(DEFAULTS).filter((k) => typeof DEFAULTS[k] === 'boolean');

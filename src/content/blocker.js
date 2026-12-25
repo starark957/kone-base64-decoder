@@ -1,4 +1,4 @@
-// 차단한 사용자의 댓글과 글 목록의 글을 숨긴다. 차단은 닉네임(게시물 작성자, 댓글, 글 목록)을 우클릭해 나오는 메뉴에서 한다.
+// 차단한 사용자의 댓글과 글 목록의 글을 안내 문구로 가리거나 자리까지 없앤다. 차단은 닉네임(게시물 작성자, 댓글, 글 목록)을 우클릭해 나오는 메뉴에서 한다.
 // 페이지 노드는 지우거나 옮기지 않고 속성만 붙여 CSS로 숨긴다. 프레임워크가 행을 재사용해도 맞도록 매번 다시 판단한다.
 (function (root) {
   'use strict';
@@ -23,36 +23,47 @@
   }
 
   /**
+   * BLOCKED_ATTR의 값. 문구와 모양은 content.css에 있다.
+   * - post, comment: 내용을 모두 가리고 그 자리에 "차단한 사용자의 글/댓글"만 보인다
+   * - blank: 보이지 않지만 자리는 남는다(프로필 사진 칸. 없애면 문구와 답글의 줄이 어긋난다)
+   * - gone: 자리까지 없앤다
+   */
+  const GONE = 'gone';
+
+  /**
    * 댓글 하나에서 숨길 요소. 답글이 댓글 블록 안쪽에 들어 있어서 블록을 통째로 숨기면 다른 사람의 답글까지 사라진다.
-   * 닉네임이 든 줄(row)과 그 옆의 프로필 사진 칸만 숨기고 답글은 남긴다.
+   * 닉네임이 든 줄(row)과 그 옆의 프로필 사진 칸(aside)만 숨기고 답글은 남긴다.
    */
   function ownParts(comment, link) {
     const path = [];
     for (let el = link; el !== comment; el = el.parentElement) path.push(el);
     const column = path.at(-1); // 댓글 블록 바로 아래 칸(닉네임 줄·내용과 답글들이 들어 있다)
     const row = path.at(-2) ?? column;
-    return [row, ...[...comment.children].filter((el) => el !== column)];
+    return { row, aside: [...comment.children].filter((el) => el !== column) };
   }
 
-  /** 지금 화면에 차단 목록을 적용한다. */
-  function apply(index) {
+  /** 지금 화면에 차단 목록을 적용한다. noTrace면 안내 문구도 남기지 않는다. */
+  function apply(index, noTrace) {
     active = true;
-    const hide = new Set();
+    /** 숨길 요소 → BLOCKED_ATTR의 값 */
+    const hide = new Map();
     for (const comment of document.querySelectorAll(COMMENT)) {
       const link = nameLink(comment);
       if (!link) continue;
       const id = blocklist.userIdFromHref(link.getAttribute('href'));
       if (blocklist.isBlockedUser(index, id, link.textContent.trim())) {
-        for (const el of ownParts(comment, link)) hide.add(el);
+        const { row, aside } = ownParts(comment, link);
+        hide.set(row, noTrace ? GONE : 'comment');
+        for (const el of aside) hide.set(el, noTrace ? GONE : 'blank');
       }
     }
     if (index.nicks.size > 0) {
       for (const author of document.querySelectorAll(selectors.block.listAuthor)) {
-        if (blocklist.isBlockedInList(index, author.textContent.trim())) hide.add(author.closest('a'));
+        if (blocklist.isBlockedInList(index, author.textContent.trim())) hide.set(author.closest('a'), noTrace ? GONE : 'post');
       }
     }
     for (const el of document.querySelectorAll(`[${BLOCKED_ATTR}]`)) if (!hide.has(el)) el.removeAttribute(BLOCKED_ATTR);
-    for (const el of hide) el.setAttribute(BLOCKED_ATTR, '');
+    for (const [el, kind] of hide) el.setAttribute(BLOCKED_ATTR, kind);
   }
 
   /** 숨긴 것을 되돌리고 우클릭을 가로채지 않는다. */
@@ -109,7 +120,7 @@
     btn.type = 'button';
     btn.title = '해제는 확장 팝업에서 합니다';
     const label = el('span', 'label', id === null ? '닉네임 차단' : '사용자 차단');
-    if (id === null) label.append(el('span', 'note', '닉네임이 같은 사람도 함께 숨깁니다'));
+    if (id === null) label.append(el('span', 'note', '닉네임이 같은 사람도 함께 가립니다'));
     btn.append(replacer.icon('ban'), label);
     btn.addEventListener('click', () => {
       closeMenu();

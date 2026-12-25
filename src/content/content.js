@@ -75,7 +75,7 @@
     if (!watchUnion) return;
     const t0 = performance.now();
     withoutObserver(() => {
-      if (current.blockUsers) blocker.apply(blocked);
+      if (current.blockUsers) blocker.apply(blocked, current.blockNoTrace);
       if (areas.length === 0) return;
       replacer.reconcile();
       for (const area of areas) {

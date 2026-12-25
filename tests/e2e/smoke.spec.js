@@ -529,6 +529,17 @@ test.describe('사용자 차단', () => {
     await nickname(id).click({ button: 'right' });
     await menuOf(page).locator('button').click();
   }
+  const label = (locator) => locator.evaluate((el) => getComputedStyle(el, '::before').content);
+  /** 자리는 남고 안내 문구만 보이는지. 닉네임·제목·내용은 하나도 보이지 않아야 한다. */
+  async function expectCovered(locator) {
+    await expect(locator).toBeVisible();
+    await expect.poll(() => label(locator)).toMatch(/^"차단한 사용자의 (글|댓글)"$/);
+    await expect(locator.locator(':visible')).toHaveCount(0);
+  }
+  async function expectOpen(locator) {
+    await expect(locator).toBeVisible();
+    await expect.poll(() => label(locator)).toBe('none');
+  }
   /** 우클릭했을 때 브라우저 메뉴를 막는지 */
   const prevented = (locator) => locator.evaluate((el) =>
     !el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
@@ -557,7 +568,7 @@ test.describe('사용자 차단', () => {
     await expect(menuOf(page).locator('button')).toHaveText('사용자 차단');
     await page.keyboard.press('Escape');
     await expect(menuOf(page)).toHaveCount(0);
-    await expect(page.locator('#row-text')).toBeVisible();
+    await expectOpen(page.locator('#row-text'));
     await expect(page.locator('#row-text')).toHaveAttribute('data-row-clicks', '0');
     await expect(popup.locator('#blocked li')).toHaveCount(0);
     await expect(popup.locator('#blocked-empty')).toBeVisible();
@@ -572,19 +583,19 @@ test.describe('사용자 차단', () => {
     expect(await prevented(page.locator('#c-text'))).toBe(false);
   });
 
-  test('차단하면 그 사람의 댓글이 사라지고 다른 사람의 답글은 남으며, 풀린 다른 댓글은 그대로다', async () => {
+  test('차단하면 그 사람의 댓글이 가려지고 다른 사람의 답글은 남으며, 풀린 다른 댓글은 그대로다', async () => {
     await page.locator('#c-url .b64d-toggle').click(); // 차단해도 카드 상태가 초기화되지 않아야 한다
     await blockComment('comment-90001');
-    await expect(page.locator('#row-text')).toBeHidden();
+    await expectCovered(page.locator('#row-text'));
     await expect(page.locator('#comment-90001 > div > a[href="/u/fake_user_01"]')).toBeHidden();
-    await expect(page.locator('#row-reply')).toBeVisible();
+    await expectOpen(page.locator('#row-reply'));
     await expect(page.locator('#c-reply .b64d')).toHaveAttribute('data-b64d-decoded', '답글입니다');
-    await expect(page.locator('#row-url')).toBeVisible();
+    await expectOpen(page.locator('#row-url'));
     await expect(page.locator('#c-url .b64d-card')).toHaveAttribute('data-b64d-showing', 'original');
     // 새로고침해도 유지된다
     await page.reload();
-    await expect(page.locator('#row-text')).toBeHidden();
-    await expect(page.locator('#row-reply')).toBeVisible();
+    await expectCovered(page.locator('#row-text'));
+    await expectOpen(page.locator('#row-reply'));
   });
 
   test('게시물 작성자의 닉네임을 우클릭해도 차단할 수 있다', async () => {
@@ -602,8 +613,8 @@ test.describe('사용자 차단', () => {
 
   test('답글만 차단하면 부모 댓글은 남고, 나중에 불러온 댓글도 가려진다', async () => {
     await blockComment('comment-90006');
-    await expect(page.locator('#row-reply')).toBeHidden();
-    await expect(page.locator('#row-text')).toBeVisible();
+    await expectCovered(page.locator('#row-reply'));
+    await expectOpen(page.locator('#row-text'));
     // 글자가 없는 코네콘 댓글도 차단된다
     await blockComment('comment-90004');
     await expect(page.locator('#c-kcon')).toBeHidden();
@@ -621,16 +632,16 @@ test.describe('사용자 차단', () => {
     await expect(page.locator('#c-late')).toBeHidden();
   });
 
-  test('글 목록에서 닉네임이 같은 글이 사라지고, 행이 재사용되면 다시 판단한다', async () => {
+  test('글 목록에서 닉네임이 같은 글이 가려지고, 행이 재사용되면 다시 판단한다', async () => {
     await blockComment('comment-90001');
-    await expect(page.locator('#row-text')).toBeHidden();
+    await expectCovered(page.locator('#row-text'));
     const list = await context.newPage();
     try {
       for (const width of [1200, 500]) { // 데스크톱·모바일 행
         await list.setViewportSize({ width, height: 800 });
         await list.goto(LIST_URL);
-        await expect(list.locator('a[href$="/r6"]')).toBeHidden();
-        await expect(list.locator('#list a.row:visible')).toHaveCount(5);
+        await expectCovered(list.locator('a[href$="/r6"]'));
+        await expect(list.locator('[data-b64d-blocked]')).toHaveCount(1);
       }
       // 프레임워크가 행을 재사용해 작성자 글자만 바꾸는 경우
       const setAuthor = (row, name) =>
@@ -638,9 +649,9 @@ test.describe('사용자 차단', () => {
           for (const s of document.querySelectorAll(`a[href$="/${r}"] span.align-middle`)) s.firstChild.data = n;
         }, [row, name]);
       await setAuthor('r6', '다른 사람');
-      await expect(list.locator('a[href$="/r6"]')).toBeVisible();
+      await expectOpen(list.locator('a[href$="/r6"]'));
       await setAuthor('r2', '가짜닉네임1');
-      await expect(list.locator('a[href$="/r2"]')).toBeHidden();
+      await expectCovered(list.locator('a[href$="/r2"]'));
     } finally {
       await list.close();
     }
@@ -655,20 +666,20 @@ test.describe('사용자 차단', () => {
     await popup.bringToFront(); // 뒤에 있는 탭은 화면 갱신이 느려 클릭이 늦어진다
     await popup.locator('label.main-toggle').click(); // 자동 디코딩 끄기
     await expect(page.locator('.b64d')).toHaveCount(0);
-    await expect(page.locator('#row-text')).toBeHidden();
+    await expectCovered(page.locator('#row-text'));
 
     await popup.locator('#blocked li', { hasText: 'fake_user_01' }).locator('button').click();
-    await expect(page.locator('#row-text')).toBeVisible();
-    await expect(page.locator('#row-url')).toBeHidden();
+    await expectOpen(page.locator('#row-text'));
+    await expectCovered(page.locator('#row-url'));
     await expect(popup.locator('#blocked li')).toHaveCount(1);
 
     await popup.locator('label.row', { has: popup.locator('[data-key="blockUsers"]') }).click();
-    await expect(page.locator('#row-url')).toBeVisible();
+    await expectOpen(page.locator('#row-url'));
     expect(await prevented(nickname('comment-90001'))).toBe(false);
     await expect(popup.locator('#blocked li')).toHaveCount(1); // 목록은 남는다
   });
 
-  test('글 목록의 작성자 이름을 우클릭하면 차단 버튼이 나오고, 누르면 그 닉네임의 글과 댓글이 사라진다', async () => {
+  test('글 목록의 작성자 이름을 우클릭하면 차단 버튼이 나오고, 누르면 그 닉네임의 글과 댓글이 가려진다', async () => {
     const list = await context.newPage();
     try {
       await list.goto(LIST_URL);
@@ -698,33 +709,77 @@ test.describe('사용자 차단', () => {
       await author.click({ button: 'right' });
       await expect(menu).toHaveCount(1);
       await menu.locator('button').click();
-      await expect(row).toBeHidden();
+      await expectCovered(row);
       await expect(menu).toHaveCount(0);
-      await expect(list.locator('a[href$="/r2"]')).toBeVisible();
+      await expectOpen(list.locator('a[href$="/r2"]'));
       expect(list.url()).toBe(LIST_URL); // 글로 이동하지 않는다
 
       // 모바일 행도 같다
       await list.setViewportSize({ width: 500, height: 800 });
       await list.locator('a[href$="/r3"] span.align-middle:visible').click({ button: 'right' });
       await menu.locator('button').click();
-      await expect(list.locator('a[href$="/r3"]')).toBeHidden();
+      await expectCovered(list.locator('a[href$="/r3"]'));
 
-      // 열려 있던 게시물의 댓글도 닉네임으로 숨긴다
-      await expect(page.locator('#row-text')).toBeHidden();
-      await expect(page.locator('#row-reply')).toBeVisible();
+      // 열려 있던 게시물의 댓글도 닉네임으로 가린다
+      await expectCovered(page.locator('#row-text'));
+      await expectOpen(page.locator('#row-reply'));
 
       // 팝업에서 해제하면 돌아온다
       await popup.bringToFront();
       const item = popup.locator('#blocked li', { hasText: '가짜닉네임1' });
       await expect(item.locator('.desc')).toHaveText('닉네임으로 차단');
       await item.locator('button').click();
-      await expect(row).toBeVisible();
-      await expect(page.locator('#row-text')).toBeVisible();
+      await expectOpen(row);
+      await expectOpen(page.locator('#row-text'));
 
       // 차단 기능을 끄면 우클릭도 브라우저 메뉴 그대로
       await popup.locator('label.row', { has: popup.locator('[data-key="blockUsers"]') }).click();
-      await expect(list.locator('a[href$="/r3"]')).toBeVisible();
+      await expectOpen(list.locator('a[href$="/r3"]'));
       expect(await prevented(row.locator('span.align-middle').first())).toBe(false);
+    } finally {
+      await list.close();
+    }
+  });
+
+  test('기본은 자리에 안내 문구만 남기고, 흔적 없이 숨기기를 켜면 자리까지 사라진다', async () => {
+    const option = popup.locator('[data-key="blockNoTrace"]');
+    const flip = (key) => popup.locator('label.row', { has: popup.locator(`[data-key="${key}"]`) }).click();
+    const list = await context.newPage();
+    try {
+      await blockComment('comment-90001');
+      await list.goto(LIST_URL);
+      const row = list.locator('a[href$="/r6"]');
+      await expectCovered(row);
+      await expectCovered(page.locator('#row-text'));
+      expect(await label(row)).toBe('"차단한 사용자의 글"');
+      expect(await label(page.locator('#row-text'))).toBe('"차단한 사용자의 댓글"');
+
+      // 가린 자리를 눌러도 글이 열리거나 댓글의 클릭 동작이 일어나지 않는다
+      for (const [p, locator] of [[list, row], [page, page.locator('#row-text')]]) {
+        await p.bringToFront();
+        await locator.scrollIntoViewIfNeeded();
+        const box = await locator.boundingBox();
+        await p.mouse.click(box.x + 30, box.y + box.height / 2);
+      }
+      expect(list.url()).toBe(LIST_URL);
+      await expect(page.locator('#row-text')).toHaveAttribute('data-row-clicks', '0');
+
+      await popup.bringToFront();
+      await expect(option).not.toBeChecked();
+      await flip('blockNoTrace');
+      await expect(row).toBeHidden();
+      await expect(list.locator('#list a.row:visible')).toHaveCount(5);
+      await expect(page.locator('#row-text')).toBeHidden();
+      await expectOpen(page.locator('#row-reply')); // 다른 사람의 답글은 남는다
+
+      await flip('blockNoTrace');
+      await expectCovered(row);
+      await expectCovered(page.locator('#row-text'));
+
+      // 차단을 끄면 이 옵션은 고를 수 없다
+      await flip('blockUsers');
+      await expectOpen(row);
+      await expect(option).toBeDisabled();
     } finally {
       await list.close();
     }

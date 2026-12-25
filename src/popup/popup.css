@@ -206,6 +206,16 @@ h1 {
   font-size: 12px;
 }
 
+/* 차단한 사용자 가리기가 꺼져 있으면 고를 수 없는 옵션 */
+.row:has([data-key='blockNoTrace']:disabled) {
+  opacity: 0.45;
+}
+
+.row:has([data-key='blockNoTrace']:disabled),
+[data-key='blockNoTrace']:disabled {
+  cursor: default;
+}
+
 /* 강조 색상: 동그란 견본 중 하나를 고른다 */
 .swatches {
   display: flex;
