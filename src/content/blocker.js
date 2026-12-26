@@ -3,13 +3,14 @@
 (function (root) {
   'use strict';
 
-  const { blocklist } = root.B64D;
+  const { blocklist, selectors } = root.B64D;
 
   const BLOCKED_ATTR = 'data-b64d-blocked';
 
   /**
    * BLOCKED_ATTR의 값. 문구와 모양은 content.css에 있다.
-   * - post, comment: 내용을 모두 가리고 그 자리에 "차단한 사용자의 글/댓글"만 보인다
+   * - row, title: 글 목록의 행은 자리를 그대로 두고 안 보이게만 하고, 제목 자리에 "차단한 사용자의 글"을 보인다
+   * - post, comment: 내용을 모두 없애고 그 자리에 "차단한 사용자의 글/댓글"만 보인다(post는 제목을 못 찾은 행)
    * - blank: 보이지 않지만 자리는 남는다(프로필 사진 칸. 없애면 문구와 답글의 줄이 어긋난다)
    * - gone: 자리까지 없앤다
    */
@@ -27,6 +28,13 @@
     return { row, aside: [...comment.children].filter((el) => el !== column) };
   }
 
+  /** 글 목록의 행 하나를 숨길 요소에 더한다. 데스크톱·모바일 제목이 한 행에 함께 있어 모두 표시한다. */
+  function hidePost(hide, row, noTrace) {
+    const titles = noTrace ? [] : row.querySelectorAll(selectors.listTitle);
+    hide.set(row, noTrace ? GONE : titles.length > 0 ? 'row' : 'post');
+    for (const title of titles) hide.set(title, 'title');
+  }
+
   /** 화면의 사용자들(users.findAll)에 차단 목록을 적용한다. noTrace면 안내 문구도 남기지 않는다. */
   function apply(users, index, noTrace) {
     /** 숨길 요소 → BLOCKED_ATTR의 값 */
@@ -38,7 +46,7 @@
         hide.set(row, noTrace ? GONE : 'comment');
         for (const part of aside) hide.set(part, noTrace ? GONE : 'blank');
       } else if (id === null && blocklist.isBlockedInList(index, nick)) {
-        hide.set(el.closest('a'), noTrace ? GONE : 'post');
+        hidePost(hide, el.closest('a'), noTrace);
       }
     }
     for (const el of document.querySelectorAll(`[${BLOCKED_ATTR}]`)) if (!hide.has(el)) el.removeAttribute(BLOCKED_ATTR);
