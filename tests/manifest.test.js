@@ -56,6 +56,15 @@ test('manifest와 package.json의 버전이 같다', () => {
   assert.equal(manifest.version, pkg.version);
 });
 
+test('팝업과 우클릭 메뉴의 이름이 manifest의 이름과 같다', () => {
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const popup = read('src/popup/popup.html');
+  assert.equal(manifest.action.default_title, manifest.name);
+  assert.equal(popup.match(/<title>(.*?)<\/title>/)[1], manifest.name);
+  assert.equal(popup.match(/<h1>(.*?)<\/h1>/)[1], manifest.name);
+  assert.equal(read('src/content/user-menu.js').match(/el\('div', 'head', '(.*?)'\)/)[1], manifest.name);
+});
+
 test('browser-api.js가 콘텐츠 스크립트 중 가장 먼저 로드된다', () => {
   for (const cs of manifest.content_scripts) {
     assert.equal(cs.js[0], 'src/lib/browser-api.js');

@@ -4,7 +4,7 @@
 
 ## 한국어
 
-"코네 Base64 디코더"(이하 확장 프로그램)는 사용자의 개인정보를 수집하지 않습니다.
+"Kone Helper"(이하 확장 프로그램)는 사용자의 개인정보를 수집하지 않습니다.
 
 - **수집하는 정보:** 없습니다. 방문 기록, 페이지 내용, 개인 식별 정보 등 어떤 정보도 개발자가 수집하지 않습니다.
 - **처리 방식:** Base64 문장의 디코딩과 차단한 사용자의 글 숨기기, 메모 보이기는 모두 사용자의 브라우저 안에서만 이루어집니다. 외부 서버로 어떤 데이터도 보내지 않습니다.
@@ -16,12 +16,12 @@
 
 ## English
 
-"Kone Base64 Decoder" (the extension) does not collect any personal data.
+"Kone Helper" (the extension) does not collect any personal data.
 
 - **Data collected:** None. The developer does not collect browsing history, page content, or personally identifiable information.
 - **Processing:** Decoding Base64, hiding posts from blocked users and showing your notes all happen locally in your browser. No data is sent to any external server.
 - **Scope:** The extension runs only on kone.gg pages and does not read content from other sites.
-- **Stored data:** Only the options chosen in the popup (automatic decoding on/off, which areas to decode, short Base64, how links open, highlight color, covering blocked users' posts and comments, removing them without a trace, showing notes), the ID, nickname and block time of the Kone users you chose to block, and the notes you write with the ID, nickname and time of each are stored in the browser's extension storage (`chrome.storage.sync`). Depending on your browser sync settings it may be synced to your Google account; the developer has no access to it. Unblocking a user or deleting a note removes that entry from storage.
+- **Stored data:** Only the options chosen in the popup (automatic decoding on/off, which areas to decode, short Base64, how links open, highlight color, covering blocked users' posts and comments, removing them without a trace, showing notes), the ID, nickname and block time of the Kone users you chose to block, and the notes you write and their colors, with the ID, nickname and time of each are stored in the browser's extension storage (`chrome.storage.sync`). Depending on your browser sync settings it may be synced to your Google account; the developer has no access to it. Unblocking a user or deleting a note removes that entry from storage.
 - **Sharing:** Since no data is collected, no data is shared with or sold to third parties.
 
 If this policy changes, this document and its effective date will be updated. For questions, please open a [GitHub issue](https://github.com/starark957/kone-base64-decoder/issues).

@@ -1,6 +1,6 @@
-# 코네 Base64 디코더
+# Kone Helper
 
-코네(kone.gg)에서 Base64로 적힌 문장을 자동으로 풀어 보여 주는 브라우저 확장 프로그램입니다. 복사해서 디코더 사이트에 붙여 넣을 필요 없이, 페이지를 열기만 하면 읽을 수 있는 글로 바뀝니다.
+코네(kone.gg)를 편하게 보는 브라우저 확장 프로그램입니다. Base64로 적힌 문장을 자동으로 풀어 읽을 수 있는 글로 바꾸고, 사용자 차단과 메모를 지원합니다. 1.2.2까지의 이름은 "코네 Base64 디코더"였습니다.
 
 ![게시물 화면](store/images/screenshot-1-post.jpg)
 
@@ -37,7 +37,7 @@
 
 ## 설치
 
-- **Chrome 웹 스토어:** [코네 Base64 디코더 설치하기](https://chromewebstore.google.com/detail/mokhlgnoagmdbodhondofohijipocooe)
+- **Chrome 웹 스토어:** [Kone Helper 설치하기](https://chromewebstore.google.com/detail/mokhlgnoagmdbodhondofohijipocooe)
 - **소스에서 직접 설치(개발용):** 저장소를 내려받고 `chrome://extensions` → 개발자 모드 켜기 → "압축해제된 확장 프로그램을 로드합니다"에서 저장소 폴더를 고릅니다. 삼성 인터넷(PC)은 "압축 해제된 추가 기능 불러오기"로 같은 폴더를 고릅니다.
 
 Chrome, Edge, 삼성 인터넷(PC) 등 Chromium 계열 브라우저에서 동작합니다(Manifest V3).
