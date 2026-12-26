@@ -1,9 +1,9 @@
 // 코네 페이지에 주입되는 콘텐츠 스크립트.
-// 설정을 읽어 게시물 본문·제목, 글 목록 제목과 댓글을 디코딩하고 차단한 사용자를 숨긴다. 화면이 다시 그려지면 재처리한다.
+// 설정을 읽어 게시물 본문·제목, 글 목록 제목과 댓글을 디코딩하고, 차단한 사용자를 숨기고, 메모를 보여 준다. 화면이 다시 그려지면 재처리한다.
 (function (root) {
   'use strict';
 
-  const { settings, selectors, base64, replacer, blocklist, blocker } = root.B64D;
+  const { settings, selectors, base64, replacer, blocklist, memos, users, blocker, memoView, userMenu } = root.B64D;
 
   /** 처리가 무거울 때(긴 글 등) 다음 처리까지 기다리는 시간 */
   const THROTTLE_MS = 200;
@@ -13,6 +13,8 @@
   let current = settings.normalize(undefined);
   /** 차단한 사용자 색인 */
   let blocked = blocklist.toIndex([]);
+  /** 사용자 메모 목록 */
+  let memoList = [];
   let observer = null;
   let timer = 0;
 
@@ -39,10 +41,13 @@
     },
   ]);
 
-  /** 사용자 차단이 켜져 있을 때 바뀌는지 볼 곳 */
-  const BLOCK_WATCH = [
-    `${selectors.block.comment} ${selectors.block.userLink}`,
-    selectors.block.listAuthor,
+  /** 사용자 차단이나 메모가 켜져 있을 때 바뀌는지 볼 곳 */
+  const USER_WATCH = [
+    `${selectors.user.comment} ${selectors.user.userLink}`,
+    selectors.user.postAuthor,
+    selectors.user.listAuthor,
+    // 가린 곳 안에서 닉네임이나 제목이 없어지거나 새로 그려지면 다시 가리거나 풀어야 한다
+    '[data-b64d-blocked]',
   ];
 
   /** 지금 설정으로 디코딩할 영역들(꺼져 있으면 빈 배열)과, 바뀌면 다시 처리할 곳의 선택자 합집합 */
@@ -56,7 +61,7 @@
       opts: s.shortTokens ? a.opts : { ...a.opts, allowShort: false },
       display: { linkify: a.linkify, koneSameTab: s.koneSameTab, isolateClicks: !!a.isolateClicks, join: a.join || null },
     }));
-    watchUnion = [...areas.map((a) => a.selector), ...(s.blockUsers ? BLOCK_WATCH : [])].join(', ');
+    watchUnion = [...areas.map((a) => a.selector), ...(s.blockUsers || s.userMemo ? USER_WATCH : [])].join(', ');
   }
 
   /** 확장이 DOM을 바꾸는 동안에는 감시를 멈춰 자기 변경에 다시 반응하지 않게 한다. */
@@ -65,7 +70,8 @@
     try {
       fn();
     } finally {
-      if (observer) observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      // href: 프레임워크가 댓글을 재사용하면서 닉네임 글자는 그대로 두고 프로필 주소의 ID만 바꿀 수 있다
+      if (observer) observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributeFilter: ['href'] });
     }
   }
 
@@ -75,7 +81,11 @@
     if (!watchUnion) return;
     const t0 = performance.now();
     withoutObserver(() => {
-      if (current.blockUsers) blocker.apply(blocked, current.blockNoTrace);
+      if (current.blockUsers || current.userMemo) {
+        const found = users.findAll();
+        if (current.blockUsers) blocker.apply(found, blocked, current.blockNoTrace);
+        if (current.userMemo) memoView.apply(found, memoList);
+      }
       if (areas.length === 0) return;
       replacer.reconcile();
       for (const area of areas) {
@@ -123,6 +133,10 @@
     else timer = setTimeout(scan, THROTTLE_MS);
   }
 
+  function updateMenu() {
+    userMenu.update({ block: current.blockUsers, memo: current.userMemo, memoList });
+  }
+
   function applySettings(next) {
     current = next;
     buildAreas(next);
@@ -132,21 +146,30 @@
     withoutObserver(() => {
       replacer.restoreAll();
       blocker.clear();
+      memoView.clear();
     });
+    userMenu.close();
+    updateMenu();
     scan();
   }
 
   replacer.installClickHandler();
-  blocker.installMenuHandlers();
+  userMenu.install();
   observer = new MutationObserver(onMutations);
 
   function start() {
-    Promise.all([settings.load(), blocklist.load()]).then(([s, list]) => {
+    Promise.all([settings.load(), blocklist.load(), memos.load()]).then(([s, list, memoEntries]) => {
       blocked = blocklist.toIndex(list);
+      memoList = memoEntries;
       applySettings(s);
       settings.onChange(applySettings);
       blocklist.onChange((next) => {
         blocked = blocklist.toIndex(next);
+        scan();
+      });
+      memos.onChange((next) => {
+        memoList = next;
+        updateMenu();
         scan();
       });
     });

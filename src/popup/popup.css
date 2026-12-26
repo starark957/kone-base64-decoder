@@ -258,25 +258,25 @@ h1 {
   outline-offset: 4px;
 }
 
-/* 차단한 사용자 목록 */
-.blocked,
-.blocked-empty {
+/* 메모·차단한 사용자 목록 */
+.users,
+.users-empty {
   margin: 0;
   border-top: 1px solid var(--line);
 }
 
-.blocked-empty {
+.users-empty {
   padding: 11px 16px;
 }
 
-.blocked {
+.users {
   max-height: 200px;
   overflow-y: auto;
   padding: 4px 0;
   list-style: none;
 }
 
-.blocked li {
+.users li {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -284,14 +284,14 @@ h1 {
   padding: 6px 16px;
 }
 
-.blocked .title,
-.blocked .desc {
+.users .title,
+.users .desc {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.blocked button {
+.users button {
   flex: none;
   padding: 4px 10px;
   border: 1px solid var(--line);
@@ -303,12 +303,26 @@ h1 {
   cursor: pointer;
 }
 
-.blocked button:focus-visible {
+.users button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
-.blocked[hidden],
-.blocked-empty[hidden] {
+.users[hidden],
+.users-empty[hidden] {
   display: none;
+}
+
+/* 메모는 끝까지 읽을 수 있게 줄을 바꾼다 */
+#memos .desc {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.users .dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 50%;
 }

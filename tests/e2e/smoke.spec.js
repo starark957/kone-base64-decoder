@@ -515,7 +515,7 @@ test.describe('여러 노드에 나뉜 Base64', () => {
   });
 });
 
-test.describe('사용자 차단', () => {
+test.describe('사용자 차단·메모', () => {
   /** @type {import('@playwright/test').Page} */
   let page;
   /** @type {import('@playwright/test').Page} */
@@ -523,11 +523,13 @@ test.describe('사용자 차단', () => {
 
   /** 댓글 자신의 닉네임(답글의 닉네임은 뒤에 나온다) */
   const nickname = (id) => page.locator(`#${id} a.contents[href^="/u/"] span`).first();
+  /** 팝업의 스위치를 누른다. */
+  const toggle = (key) => popup.locator('label.row', { has: popup.locator(`[data-key="${key}"]`) }).click();
   const menuOf = (p) => p.locator('.b64d-menu');
   /** 댓글 닉네임을 우클릭해 나온 메뉴에서 차단한다. */
   async function blockComment(id) {
     await nickname(id).click({ button: 'right' });
-    await menuOf(page).locator('button').click();
+    await menuOf(page).locator('[data-action="block"]').click();
   }
   /** 지금 보이는 안내 문구의 스타일. 글 목록의 문구는 행이 아니라 제목 요소에 있고, 한 행에 데스크톱·모바일 제목이 함께 있다. */
   const labelStyle = (locator) =>
@@ -582,7 +584,7 @@ test.describe('사용자 차단', () => {
 
     await nickname('comment-90001').click({ button: 'right' });
     await expect(menuOf(page)).toContainText('가짜닉네임1');
-    await expect(menuOf(page).locator('button')).toHaveText('사용자 차단');
+    await expect(menuOf(page).locator('[data-action="block"]')).toHaveText('사용자 차단');
     await page.keyboard.press('Escape');
     await expect(menuOf(page)).toHaveCount(0);
     await expectOpen(page.locator('#row-text'));
@@ -623,7 +625,7 @@ test.describe('사용자 차단', () => {
     });
     await page.locator('#author').click({ button: 'right' });
     await expect(page.locator('#post-article header')).not.toContainText('차단');
-    await menuOf(page).locator('button').click();
+    await menuOf(page).locator('[data-action="block"]').click();
     await expect(popup.locator('#blocked li')).toContainText(['가짜글쓴이']);
     await expect(popup.locator('#blocked li .desc')).toHaveText('fake_author'); // 닉네임이 아니라 ID로 저장한다
   });
@@ -690,7 +692,8 @@ test.describe('사용자 차단', () => {
     await expectCovered(page.locator('#row-url'));
     await expect(popup.locator('#blocked li')).toHaveCount(1);
 
-    await popup.locator('label.row', { has: popup.locator('[data-key="blockUsers"]') }).click();
+    await toggle('userMemo');
+    await toggle('blockUsers');
     await expectOpen(page.locator('#row-url'));
     expect(await prevented(nickname('comment-90001'))).toBe(false);
     await expect(popup.locator('#blocked li')).toHaveCount(1); // 목록은 남는다
@@ -713,7 +716,7 @@ test.describe('사용자 차단', () => {
       await author.click({ button: 'right' });
       await expect(menu).toBeVisible();
       await expect(menu).toContainText('가짜닉네임1');
-      await expect(menu.locator('button')).toContainText('닉네임 차단'); // 목록에서는 ID를 몰라 범위가 다르다
+      await expect(menu.locator('[data-action="block"]')).toContainText('닉네임 차단'); // 목록에서는 ID를 몰라 범위가 다르다
       await list.keyboard.press('Escape');
       await expect(menu).toHaveCount(0);
       await author.click({ button: 'right' });
@@ -721,11 +724,13 @@ test.describe('사용자 차단', () => {
       await expect(menu).toHaveCount(0);
 
       // 다른 이름을 우클릭하면 메뉴가 하나만 남는다
-      await list.locator('a[href$="/r2"] span.align-middle:visible').click({ button: 'right' });
-      await expect(menu).toContainText('작성자2');
       await author.click({ button: 'right' });
+      await list.locator('a[href$="/r2"] span.align-middle:visible').click({ button: 'right' });
       await expect(menu).toHaveCount(1);
-      await menu.locator('button').click();
+      await expect(menu).toContainText('작성자2');
+      await list.keyboard.press('Escape');
+      await author.click({ button: 'right' });
+      await menu.locator('[data-action="block"]').click();
       await expectCovered(row);
       await expect(menu).toHaveCount(0);
       await expectOpen(list.locator('a[href$="/r2"]'));
@@ -734,7 +739,7 @@ test.describe('사용자 차단', () => {
       // 모바일 행도 같다
       await list.setViewportSize({ width: 500, height: 800 });
       await list.locator('a[href$="/r3"] span.align-middle:visible').click({ button: 'right' });
-      await menu.locator('button').click();
+      await menu.locator('[data-action="block"]').click();
       await expectCovered(list.locator('a[href$="/r3"]'));
 
       // 열려 있던 게시물의 댓글도 닉네임으로 가린다
@@ -750,11 +755,348 @@ test.describe('사용자 차단', () => {
       await expectOpen(page.locator('#row-text'));
 
       // 차단 기능을 끄면 우클릭도 브라우저 메뉴 그대로
-      await popup.locator('label.row', { has: popup.locator('[data-key="blockUsers"]') }).click();
+      await toggle('blockUsers');
+      await toggle('userMemo');
       await expectOpen(list.locator('a[href$="/r3"]'));
       expect(await prevented(row.locator('span.align-middle').first())).toBe(false);
     } finally {
       await list.close();
+    }
+  });
+
+  /** 닉네임을 우클릭해 메모를 적고 저장을 누른다. */
+  async function submitMemo(p, name, text) {
+    await name.click({ button: 'right' });
+    await menuOf(p).locator('[data-action="memo"]').click();
+    await expect(menuOf(p).locator('.b64d-menu-input')).toBeFocused();
+    await menuOf(p).locator('.b64d-menu-input').fill(text);
+    await p.keyboard.press('Enter');
+  }
+  /** 메모를 적어 저장한다. 저장되면 메뉴가 닫힌다. */
+  async function writeMemo(p, name, text) {
+    await submitMemo(p, name, text);
+    await expect(menuOf(p)).toHaveCount(0);
+  }
+
+  test('메모를 적으면 닉네임 옆에 보이고, 고치거나 비워서 지울 수 있다', async () => {
+    // 페이지의 단축키가 메모 입력에 반응하지 않아야 한다
+    await page.evaluate(() => {
+      window.__keys = 0;
+      document.addEventListener('keydown', () => window.__keys++);
+    });
+    const link = page.locator('#row-text a.contents');
+    await writeMemo(page, nickname('comment-90001'), '번역 잘하는 분');
+    await expect(link).toHaveAttribute('data-b64d-memo', '번역 잘하는 분');
+    expect(await link.evaluate((a) => getComputedStyle(a, '::after').content)).toBe('"번역 잘하는 분"');
+    await expect(link).toHaveText('가짜닉네임1'); // 페이지 글자는 바꾸지 않는다
+    await expect(page.locator('[data-b64d-memo]')).toHaveCount(1);
+    await expect(page.locator('#row-text')).toHaveAttribute('data-row-clicks', '0');
+    expect(await page.evaluate(() => window.__keys)).toBe(0);
+    await expect(popup.locator('#memos li')).toContainText(['번역 잘하는 분']);
+
+    await page.reload();
+    await expect(link).toHaveAttribute('data-b64d-memo', '번역 잘하는 분');
+
+    // 메뉴에 지금 메모가 보이고, 편집 칸에 채워져 있다. Esc는 저장하지 않는다.
+    await nickname('comment-90001').click({ button: 'right' });
+    await expect(menuOf(page)).toContainText('번역 잘하는 분');
+    await menuOf(page).locator('[data-action="memo"]').click();
+    await expect(menuOf(page).locator('.b64d-menu-input')).toHaveValue('번역 잘하는 분');
+    await menuOf(page).locator('.b64d-menu-input').fill('버릴 내용');
+    await page.keyboard.press('Escape');
+    await expect(menuOf(page)).toHaveCount(0);
+    await expect(link).toHaveAttribute('data-b64d-memo', '번역 잘하는 분');
+
+    await writeMemo(page, nickname('comment-90001'), '');
+    await expect(page.locator('[data-b64d-memo]')).toHaveCount(0);
+    await expect(popup.locator('#memos li')).toHaveCount(0);
+  });
+
+  test('메모는 글 목록에도 보이고, 목록에서 고쳐도 항목이 늘지 않으며, 메모가 있어도 차단이 된다', async () => {
+    await writeMemo(page, nickname('comment-90001'), '처음');
+    const list = await context.newPage();
+    try {
+      await list.goto(LIST_URL);
+      const author = list.locator('a[href$="/r6"] span.align-middle:visible');
+      await expect(author).toHaveAttribute('data-b64d-memo', '처음');
+      await writeMemo(list, author, '고침');
+      await expect(author).toHaveAttribute('data-b64d-memo', '고침');
+      await expect(page.locator('#row-text a.contents')).toHaveAttribute('data-b64d-memo', '고침');
+      await expect(popup.locator('#memos li')).toHaveCount(1);
+
+      // 처음부터 목록에서 적으면 닉네임으로 저장된다. 행이 재사용되면 남의 글에 메모가 남지 않는다.
+      const other = list.locator('a[href$="/r2"] span.align-middle:visible');
+      // 긴 메모도 행 높이를 늘리거나 작성자 칸 밖으로 넘치지 않는다
+      const layout = () => other.evaluate((el) => {
+        // 코네의 작성자 칸은 넘친 내용을 잘라 낸다(overflow-hidden). 그 안에 다 들어와야 메모가 잘리지 않는다.
+        const cell = el.parentElement.closest('.overflow-hidden');
+        return { height: el.closest('div[title]').offsetHeight, overflow: el.getBoundingClientRect().right > cell.getBoundingClientRect().right + 1 };
+      });
+      const before = await layout();
+      await writeMemo(list, other, '아주 긴 메모를 적어도 목록의 모양이 그대로인지 확인합니다');
+      await expect(other).toHaveAttribute('data-b64d-memo', /아주 긴/);
+      expect(await layout()).toEqual({ height: before.height, overflow: false });
+      // 메모가 칸 끝에서 잘리지 않고 줄임표로 줄어들며, 닉네임의 흐린 글자색을 물려받지 않는다. 전체는 마우스를 올리면 보인다.
+      expect(await other.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect(await other.evaluate((el) => getComputedStyle(el, '::after').color !== getComputedStyle(el).color)).toBe(true);
+      await expect(other).toHaveAttribute('title', '아주 긴 메모를 적어도 목록의 모양이 그대로인지 확인합니다');
+      // 짧은 메모는 줄어들지 않고 다 보인다
+      await writeMemo(list, other, '네 글자');
+      await expect(other).toHaveAttribute('data-b64d-memo', '네 글자');
+      expect(await layout()).toEqual({ height: before.height, overflow: false });
+      const memoWidth = () => other.evaluate((el) => parseFloat(getComputedStyle(el, '::after').width));
+      const shown = await memoWidth();
+      await other.evaluate((el) => { el.closest('div[title]').style.gridTemplateColumns = '4rem minmax(0, 1fr) 30rem'; });
+      expect(shown).toBeCloseTo(await memoWidth(), 0);
+      await other.evaluate((el) => { el.closest('div[title]').style.gridTemplateColumns = ''; });
+      await writeMemo(list, other, '목록에서');
+      await expect(other).toHaveAttribute('data-b64d-memo', '목록에서');
+      await other.evaluate((el) => { el.firstChild.data = '다른 사람'; });
+      await expect(other).not.toHaveAttribute('data-b64d-memo', /.*/);
+      await expect(other).not.toHaveAttribute('title', /.*/);
+
+      await author.click({ button: 'right' });
+      await menuOf(list).locator('[data-action="block"]').click();
+      await expectCovered(list.locator('a[href$="/r6"]'));
+    } finally {
+      await list.close();
+    }
+  });
+
+  test('팝업에서 메모를 지우거나 끌 수 있고, 메모와 차단은 따로 켜고 끈다', async () => {
+    await writeMemo(page, nickname('comment-90001'), '하나');
+    await writeMemo(page, nickname('comment-90002'), '둘');
+    await popup.bringToFront();
+    await popup.locator('#memos li', { hasText: '하나' }).locator('button').click();
+    await expect(page.locator('[data-b64d-memo]')).toHaveCount(1);
+
+    await toggle('userMemo');
+    await expect(page.locator('[data-b64d-memo]')).toHaveCount(0);
+    await expect(popup.locator('#memos li')).toHaveCount(1); // 적은 메모는 남는다
+    await page.bringToFront();
+    await nickname('comment-90001').click({ button: 'right' });
+    await expect(menuOf(page).locator('button')).toHaveText(['사용자 차단']);
+    await page.keyboard.press('Escape');
+
+    await popup.bringToFront();
+    await toggle('userMemo');
+    await toggle('blockUsers');
+    await expect(page.locator('[data-b64d-memo]')).toHaveCount(1);
+    await page.bringToFront();
+    await nickname('comment-90001').click({ button: 'right' });
+    await expect(menuOf(page).locator('button')).toHaveText(['메모']);
+  });
+
+  /** action을 하고, 그때 나온 안내 창의 문구를 돌려준다. */
+  async function alertFrom(action, from = page) {
+    const messages = [];
+    const onDialog = (dialog) => {
+      messages.push(dialog.message());
+      return dialog.accept();
+    };
+    from.on('dialog', onDialog);
+    try {
+      await action();
+      await expect.poll(() => messages.length).toBe(1);
+      return messages[0];
+    } finally {
+      from.off('dialog', onDialog);
+    }
+  }
+
+  test('저장 공간이 가득 차면 차단이나 메모를 지우라고 알린다', async () => {
+    await popup.evaluate(() => {
+      const items = {};
+      for (let i = 0; i < chrome.storage.sync.MAX_ITEMS; i++) items[`block:fake_full_${i}`] = { at: i, nick: '가짜' };
+      return chrome.storage.sync.set(items);
+    });
+    await page.bringToFront();
+    const message = await alertFrom(() => submitMemo(page, nickname('comment-90001'), '가득'));
+    expect(message).toContain('저장 공간이 가득 차서');
+    expect(message).not.toContain('새로고침');
+    await expect(page.locator('[data-b64d-memo]')).toHaveCount(0);
+    // 적은 글은 남아 있어, 자리를 비우고 그대로 다시 저장할 수 있다
+    await expect(menuOf(page).locator('.b64d-menu-input')).toHaveValue('가득');
+
+    // 팝업에서 처음 바꾸는 설정도 저장되지 않는다. 알리고 스위치를 되돌린다.
+    await popup.bringToFront();
+    const popupMessage = await alertFrom(() => toggle('blockNoTrace'), popup);
+    expect(popupMessage).toContain('저장 공간이 가득 차서');
+    await expect(popup.locator('[data-key="blockNoTrace"]')).not.toBeChecked();
+
+    await popup.evaluate(() => chrome.storage.sync.remove('block:fake_full_0'));
+    await page.bringToFront();
+    await menuOf(page).locator('button[type="submit"]').click();
+    await expect(menuOf(page)).toHaveCount(0);
+    await expect(page.locator('#row-text a.contents')).toHaveAttribute('data-b64d-memo', '가득');
+  });
+
+  test('자동 디코딩을 꺼도 댓글이나 행이 재사용되면 차단과 메모를 다시 판단한다', async () => {
+    await blockComment('comment-90001');
+    await writeMemo(page, nickname('comment-90002'), '둘');
+    await popup.bringToFront();
+    await popup.locator('label', { has: popup.locator('#enabled') }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-b64d', 'off');
+    await page.bringToFront();
+
+    // 닉네임 글자는 그대로이고 주소의 ID만 바뀐다
+    const link = page.locator('#row-text a.contents');
+    const setHref = (href) => link.evaluate((el, value) => el.setAttribute('href', value), href);
+    await expectCovered(page.locator('#row-text'));
+    await setHref('/u/fake_user_99');
+    await expectOpen(page.locator('#row-text'));
+    await setHref('/u/fake_user_01');
+    await expectCovered(page.locator('#row-text'));
+
+    // 가린 댓글이 지워져 닉네임 링크가 없어지면 더 가리지 않는다
+    await link.evaluate((el) => el.replaceWith('삭제된 댓글'));
+    await expectOpen(page.locator('#row-text'));
+
+    // 가린 행의 제목 요소가 새로 그려져도 안내 문구가 남는다
+    const list = await context.newPage();
+    try {
+      await list.goto(LIST_URL);
+      const row = list.locator('a[href$="/r6"]');
+      await expectCovered(row);
+      await row.evaluate((el) => {
+        for (const title of el.querySelectorAll('span.text-ellipsis')) {
+          const next = document.createElement('span');
+          next.className = title.className;
+          next.textContent = '새 제목';
+          title.replaceWith(next);
+        }
+      });
+      await expectCovered(row);
+    } finally {
+      await list.close();
+    }
+  });
+
+  test('화면을 옮기면 메뉴가 닫히고, 다른 탭에서 차단하면 그 댓글의 원문 말풍선도 닫힌다', async () => {
+    await page.evaluate(() => history.pushState({}, '', '#next'));
+    await nickname('comment-90001').click({ button: 'right' });
+    await expect(menuOf(page)).toBeVisible();
+    await page.evaluate(() => history.back());
+    await expect(menuOf(page)).toHaveCount(0);
+
+    await page.locator('#c-text .b64d-text').first().click();
+    await expect(page.locator('.b64d-pop')).toBeVisible();
+    // 메뉴에서 누른 Esc는 메뉴만 닫는다
+    await nickname('comment-90002').click({ button: 'right' });
+    await page.keyboard.press('Escape');
+    await expect(menuOf(page)).toHaveCount(0);
+    await expect(page.locator('.b64d-pop')).toBeVisible();
+    await popup.evaluate(() => chrome.storage.sync.set({ 'blocknick:가짜닉네임1': { at: 1 } }));
+    await expectCovered(page.locator('#row-text'));
+    await expect(page.locator('.b64d-pop')).toHaveCount(0);
+  });
+
+  test('메모마다 색을 고르거나 색상 코드로 적을 수 있고, 기본 색으로 되돌릴 수 있다', async () => {
+    const menu = menuOf(page);
+    const link = page.locator('#row-text a.contents');
+    const preview = menu.locator('.b64d-menu-preview');
+    const colors = (locator, pseudo) =>
+      locator.evaluate((el, p) => {
+        const { backgroundColor, color } = getComputedStyle(el, p);
+        return [backgroundColor, color];
+      }, pseudo);
+    const edit = async () => {
+      await nickname('comment-90001').click({ button: 'right' });
+      await menu.locator('[data-action="memo"]').click();
+    };
+    const save = async () => {
+      await menu.locator('button[type="submit"]').click();
+      await expect(menu).toHaveCount(0);
+    };
+
+    await edit();
+    await expect(preview).toBeHidden();
+    await menu.locator('.b64d-menu-input').fill('색깔');
+    await expect(preview).toHaveText('색깔');
+    const basic = await colors(preview);
+    await menu.getByRole('button', { name: '빨강' }).click();
+    await expect(menu.getByRole('button', { name: '빨강' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(menu.locator('.b64d-menu-hex')).toHaveValue('eb144c');
+    expect((await colors(preview))[0]).toBe('rgb(235, 20, 76)');
+    await save();
+    await expect(link).toHaveAttribute('data-b64d-memo', '색깔');
+    await expect.poll(async () => (await colors(link, '::after'))[0]).toBe('rgb(235, 20, 76)');
+    await expect(popup.locator('#memos .dot')).toHaveCSS('background-color', 'rgb(235, 20, 76)');
+
+    // 색상 코드: 세 자리도 되고, 잘못 적으면 저장하지 않는다
+    await edit();
+    await expect(menu.getByRole('button', { name: '빨강' })).toHaveAttribute('aria-pressed', 'true');
+    await menu.locator('.b64d-menu-hex').fill('zzz');
+    await menu.locator('button[type="submit"]').click();
+    await expect(menu).toBeVisible();
+    await menu.locator('.b64d-menu-hex').fill('#003');
+    await save();
+    await expect.poll(() => colors(link, '::after')).toEqual(['rgb(0, 0, 51)', 'rgb(255, 255, 255)']);
+
+    // 기본 색으로 되돌리면 페이지의 요소에 남기는 것이 없다
+    await edit();
+    await menu.getByRole('button', { name: '기본 색으로' }).click();
+    await expect(menu.locator('.b64d-menu-hex')).toHaveValue('');
+    await save();
+    await expect.poll(() => colors(link, '::after')).toEqual(basic);
+    expect(await link.getAttribute('style')).toBeNull();
+    await expect(popup.locator('#memos .dot')).toHaveCount(0);
+
+    // 메모 보이기를 끄면 고른 색도 함께 없어진다
+    await edit();
+    await menu.getByRole('button', { name: '파랑' }).click();
+    await save();
+    await expect(link).toHaveAttribute('style', /--b64d-memo-bg/);
+    await popup.bringToFront();
+    await toggle('userMemo');
+    await expect(link).not.toHaveAttribute('data-b64d-memo', /.*/);
+    expect(await link.getAttribute('style')).toBeNull();
+  });
+
+  test('메모를 적는 동안 다른 탭에서 같은 사람의 메모가 생기면 그 메모를 고친다', async () => {
+    const list = await context.newPage();
+    try {
+      await list.goto(LIST_URL);
+      const author = list.locator('a[href$="/r6"] span.align-middle:visible');
+      await author.click({ button: 'right' });
+      await menuOf(list).locator('[data-action="memo"]').click();
+      await menuOf(list).locator('.b64d-menu-input').fill('목록에서');
+      await popup.evaluate(() => chrome.storage.sync.set({ 'memo:fake_user_01': { nick: '가짜닉네임1', text: '댓글에서', at: 1 } }));
+      await expect(author).toHaveAttribute('data-b64d-memo', '댓글에서');
+      await menuOf(list).locator('button[type="submit"]').click();
+      await expect(author).toHaveAttribute('data-b64d-memo', '목록에서');
+      await expect(popup.locator('#memos li')).toHaveCount(1);
+    } finally {
+      await list.close();
+    }
+  });
+
+  test('확장이 갱신된 뒤 새로고침하지 않은 페이지에서는 새로고침하라고 알리고, 새로고침하면 저장된다', async () => {
+    const id = await getExtensionId();
+    const manager = await context.newPage();
+    try {
+      await manager.goto('chrome://extensions/');
+      await manager.evaluate(async (extId) => {
+        await chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true });
+        await chrome.developerPrivate.reload(extId, { failQuietly: true });
+      }, id);
+      // 확장이 갱신되면 열려 있던 팝업 페이지는 닫힌다. afterEach가 쓸 팝업을 다시 연다.
+      await popup.close();
+      popup = await context.newPage();
+      await popup.goto(`chrome-extension://${id}/${MANIFEST.action.default_popup}`);
+      await page.bringToFront();
+
+      const message = await alertFrom(() => submitMemo(page, nickname('comment-90001'), '갱신 뒤'));
+      expect(message).toContain('업데이트되어');
+      expect(message).toContain('페이지를 새로고침');
+      expect(message).not.toContain('저장 공간');
+
+      await page.reload();
+      await expect(page.locator('html')).toHaveAttribute('data-b64d', 'on');
+      await writeMemo(page, nickname('comment-90001'), '새로고침 뒤');
+      await expect(page.locator('#row-text a.contents')).toHaveAttribute('data-b64d-memo', '새로고침 뒤');
+    } finally {
+      await manager.close();
     }
   });
 
