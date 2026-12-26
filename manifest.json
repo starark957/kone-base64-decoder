@@ -10,6 +10,10 @@
     "128": "icons/icon-128.png"
   },
   "permissions": ["storage"],
+  "optional_host_permissions": ["https://kio.ac/*"],
+  "background": {
+    "service_worker": "src/background.js"
+  },
   "content_scripts": [
     {
       "matches": ["https://kone.gg/*"],
@@ -20,12 +24,14 @@
         "src/lib/user-entries.js",
         "src/lib/blocklist.js",
         "src/lib/memos.js",
+        "src/lib/link-check.js",
         "src/content/selectors.js",
         "src/content/replacer.js",
         "src/content/users.js",
         "src/content/blocker.js",
         "src/content/memo-view.js",
         "src/content/user-menu.js",
+        "src/content/link-status.js",
         "src/content/content.js"
       ],
       "css": ["src/content/content.css"],

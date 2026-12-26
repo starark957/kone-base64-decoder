@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
 
-  const { settings, selectors, base64, replacer, blocklist, memos, users, blocker, memoView, userMenu } = root.B64D;
+  const { settings, selectors, base64, replacer, blocklist, memos, users, blocker, memoView, userMenu, linkStatus } = root.B64D;
 
   /** 처리가 무거울 때(긴 글 등) 다음 처리까지 기다리는 시간 */
   const THROTTLE_MS = 200;
@@ -94,6 +94,7 @@
         }
       }
     });
+    if (current.linkCheck) linkStatus.watch();
     document.documentElement.dataset.b64dCount = String(replacer.countAll());
     debug.scans++;
     debug.lastScanMs = performance.now() - t0;
@@ -142,6 +143,7 @@
     buildAreas(next);
     document.documentElement.dataset.b64d = next.enabled ? 'on' : 'off';
     document.documentElement.dataset.b64dColor = next.color;
+    linkStatus.clear();
     // 설정이 바뀌면 모두 원문으로 되돌리고 새 설정으로 처음부터 다시 처리한다.
     withoutObserver(() => {
       replacer.restoreAll();

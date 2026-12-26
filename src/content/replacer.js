@@ -81,6 +81,14 @@
       'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71',
       'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
     ],
+    unlink: [
+      'M18.84 12.25l1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71',
+      'M5.17 11.75l-1.71 1.71a5 5 0 0 0 7.07 7.07l1.71-1.71',
+      'M8 2v3',
+      'M2 8h3',
+      'M16 19v3',
+      'M19 16h3',
+    ],
     code: ['M8 7l-5 5 5 5', 'M16 7l5 5-5 5'],
     copy: [
       'M9 9h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11a2 2 0 0 1-2-2z',
@@ -166,14 +174,39 @@
     return span;
   }
 
+  /** 다운로드 링크의 상태별 표시(link-status.js). 확인하지 못했으면 아무 표시도 하지 않는다. */
+  const LINK_STATES = {
+    alive: { icon: 'link', mark: 'check', label: '유효', title: '파일이 사이트에 남아 있습니다' },
+    dead: { icon: 'unlink', label: '만료됨', title: '만료되었거나 삭제된 링크입니다' },
+  };
+
+  /** 카드에 링크 상태를 표시한다. state: 'alive' | 'dead' */
+  function setLinkState(span, state) {
+    span.dataset.b64dLink = state;
+    renderCard(span);
+  }
+
   /** 카드의 원문/결과 표시에 맞춰 아이콘·보조 문구·버튼 이름을 맞춘다. */
   function renderCard(span) {
     const original = span.dataset.b64dShowing === 'original';
     span.querySelector(`.${CLS}-url`).hidden = original;
     span.querySelector(`.${CLS}-raw`).hidden = !original;
-    span.querySelector(`.${CLS}-badge`).replaceChildren(icon(original ? 'code' : 'link'));
+    const state = original ? null : LINK_STATES[span.dataset.b64dLink];
 
-    span.querySelector(`.${CLS}-sub`).textContent = original ? `Base64 원문${depthNote(span)}` : span.dataset.b64dHost;
+    const badge = [icon(original ? 'code' : (state?.icon ?? 'link'))];
+    const sub = [original ? `Base64 원문${depthNote(span)}` : span.dataset.b64dHost];
+    if (state) {
+      const label = el('span', `${CLS}-state`, state.label);
+      label.title = state.title;
+      sub.push(' · ', label);
+      if (state.mark) {
+        const mark = el('span', `${CLS}-mark`);
+        mark.append(icon(state.mark));
+        badge.push(mark);
+      }
+    }
+    span.querySelector(`.${CLS}-badge`).replaceChildren(...badge);
+    span.querySelector(`.${CLS}-sub`).replaceChildren(...sub);
 
     const labels = [
       [`.${CLS}-copy`, original ? '원문 복사' : '주소 복사'],
@@ -656,6 +689,6 @@
     root.addEventListener('resize', placePopover);
   }
 
-  const replacer = { decorateArea, decorateTextNode, reconcile, restoreAll, countAll, installClickHandler, icon };
+  const replacer = { decorateArea, decorateTextNode, reconcile, restoreAll, countAll, installClickHandler, setLinkState, icon };
   root.B64D = Object.assign(root.B64D || {}, { replacer });
 })(globalThis);

@@ -66,6 +66,14 @@
           </span>
           <span class="switch"><input type="checkbox" data-key="koneSameTab"><span class="slider" aria-hidden="true"></span></span>
         </label>
+        <!-- 켤 때 kio.ac 접근을 허용해 달라고 묻는다(popup.js) -->
+        <label class="row">
+          <span class="text">
+            <span class="title">링크 만료 표시</span>
+            <span class="desc">화면에 보이는 다운로드 링크의 사이트(kio.ac, MEGA 등)에 접속해 확인합니다</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="link-check"><span class="slider" aria-hidden="true"></span></span>
+        </label>
       </div>
     </section>
 
@@ -126,6 +134,7 @@
   <script src="../lib/user-entries.js"></script>
   <script src="../lib/blocklist.js"></script>
   <script src="../lib/memos.js"></script>
+  <script src="../lib/link-check.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
