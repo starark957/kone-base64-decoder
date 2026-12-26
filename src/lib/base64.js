@@ -30,7 +30,7 @@
   const PADDING_FREE_LENGTH = 16;
   /**
    * 패딩 없는 짧은 덩어리의 최소 길이. 8·12자는 원래 패딩이 붙지 않는 길이이고,
-   * 6·7·10·11·14·15자는 패딩(=)을 떼어 낸 것이다(`Wmhhbw==` → `Wmhhbw`, `UmVkZ2VjdFg=` → `UmVkZ2VjdFg`).
+   * 6·7·10·11·14·15자는 패딩(=)을 떼어 낸 것이다(`RGVtbw==` → `RGVtbw`, `U2FtcGxlc1g=` → `U2FtcGxlc1g`).
    * 4자(3바이트)는 우연히 맞는 낱말이 많아 받지 않는다.
    */
   const BARE_SHORT_MIN_LENGTH = 6;
@@ -85,17 +85,17 @@
   /**
    * 라틴 글자 덩어리 (숫자·밑줄 사이의 글자만):
    * - Word, word, WORD
-   * - 대문자로 이어 붙인 이름: YouTube, iPhone, darkBleed, RedgectX (끝에 대문자 하나까지)
+   * - 대문자로 이어 붙인 이름: YouTube, iPhone, testDummy, SamplesX (끝에 대문자 하나까지)
    * `NrWIBn`, `SoLE`처럼 대문자가 낱자로 흩어지거나 끝에 몰린 모양은 받지 않는다.
    */
   const LATIN_RUN = /^(?:[A-Z]+|[A-Z]?[a-z]+(?:[A-Z][a-z]+)*[A-Z]?)$/;
-  /** 영숫자 낱말. 밑줄은 영숫자 사이에 하나씩만 (Tir_Al) */
+  /** 영숫자 낱말. 밑줄은 영숫자 사이에 하나씩만 (Fak_Id) */
   const ALNUM_WORD = /^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$/;
   /** 가나와 한자 덩어리 */
   const JAPANESE_RUN = /[\u{3040}-\u{30ff}\u{4e00}-\u{9fff}]+/u;
 
   /**
-   * 소문자 낱말 앞·사이·뒤에 대문자 약어가 하나 낀 모양 (RDreamer, GeulimYKUN, RedRainSFM, taKOIyaki).
+   * 소문자 낱말 앞·사이·뒤에 대문자 약어가 하나 낀 모양 (XTesters, DonutsTEST, BigNameTST, noTAGname).
    * 덩어리를 약어(대문자만)와 낱말(대문자 하나까지 + 소문자)로 나눠 본다:
    * - 7자 이상(5~6자는 무작위 ID와 구별되지 않는다: `ZMtoi`, `XNoan`)
    * - 약어는 정확히 하나, 4자 이상인 낱말이 하나는 있어야 한다(`noJUr`, `joUAfk`는 받지 않음)
@@ -117,19 +117,19 @@
    */
   function isLatinRun(run) {
     if (!LATIN_RUN.test(run)) return isAcronymRun(run);
-    if (run === run.toUpperCase()) return true; // 약어·대문자 이름 (ROIROIMMD, LMSK)
+    if (run === run.toUpperCase()) return true; // 약어·대문자 이름 (TESTERMMD, SMPL)
     return run
       .split(/(?=[A-Z])/)
       .every((seg) => seg.length === 1 || (/[aeiou]/i.test(seg) && !/[^aeiouy]{4}/i.test(seg)));
   }
 
   /**
-   * 영어 낱말 모양 (숫자·밑줄 포함): Hello, MOMO22, Vast3D, 3Dessjit, 0zmann, Tir_Al.
+   * 영어 낱말 모양 (숫자·밑줄 포함): Hello, FAKE22, Fake3D, 3Samples, 0dummy, Fak_Id.
    * - 글자 덩어리는 모두 isLatinRun을 통과하고, 2자 이상인 덩어리가 하나는 있어야 한다.
    * - 한 글자 덩어리는 숫자 바로 뒤의 대문자만 받는다(3D).
-   * - 글자 뒤에 숫자만 붙은 모양은 예전(1.0.2)처럼 받는다(june2015, a27627142, MOMO22).
+   * - 글자 뒤에 숫자만 붙은 모양은 예전(1.0.2)처럼 받는다(user2000, a10203040, FAKE22).
    * - 그 밖의 모양은 숫자 덩어리 하나까지, 숫자는 글자보다 적어야 한다(`9NuP0`, `Zi0C8`, `85rY`는 받지 않음).
-   * - 숫자가 글자 사이에 끼면 뒤는 대문자 한 글자만(Vast3D, Tinjogo3D. `re02XL`은 받지 않음).
+   * - 숫자가 글자 사이에 끼면 뒤는 대문자 한 글자만(Fake3D, Samples3D. `re02XL`은 받지 않음).
    */
   const LETTERS_THEN_DIGITS = /^(?:[A-Z][a-z]+|[a-z]+|[A-Z]+)[0-9]*$/;
   function isLatinWord(word) {
@@ -155,7 +155,7 @@
 
   /**
    * 띄어쓰기로 나눈 낱말 하나 (끝 문장부호 하나 허용). 영어 낱말이거나,
-   * 영어 낱말과 가나·한자 덩어리를 한 번 이어 붙인 것(CANずめ, ずめCAN)까지 받는다.
+   * 영어 낱말과 가나·한자 덩어리를 한 번 이어 붙인 것(TOYかな, かなTOY)까지 받는다.
    */
   function isNaturalWord(word) {
     const w = word.replace(/[.,!?]$/, '');
@@ -173,9 +173,9 @@
    * 풀어도 깨진 글자 조합이 나오므로, 흔한 글자로 된 낱말 모양의 결과만 받는다.
    * - 한글: 흔히 쓰는 음절로만 된 낱말 (안녕, 번역본)
    * - 일본어·한자: 가나와 흔히 쓰는 한자 (ヒカリ, 古い, 東京)
-   * - 영어: 낱말 모양 (Hello!, Osanai, ROIROIMMD, Vast3D, Tir_Al), 일본어를 붙인 이름 (CANずめ),
-   *   대문자 약어가 하나 낀 이름 (RDreamer, GeulimYKUN, taKOIyaki. `noJUr`, `XYOgqk`, 7자 미만 `ZMtoi`는 받지 않음)
-   * 낱말은 띄어쓰기와, 뒤에 글자가 오는 전각 쌍점 `：`으로 나눈다(Re：IA).
+   * - 영어: 낱말 모양 (Hello!, Banana, TESTERMMD, Fake3D, Fak_Id), 일본어를 붙인 이름 (TOYかな),
+   *   대문자 약어가 하나 낀 이름 (XTesters, DonutsTEST, noTAGname. `noJUr`, `XYOgqk`, 7자 미만 `ZMtoi`는 받지 않음)
+   * 낱말은 띄어쓰기와, 뒤에 글자가 오는 전각 쌍점 `：`으로 나눈다(Hi：ID).
    * 반각 쌍점 `:`은 나누지 않는다(나누면 무작위 ID `clM6ZlQ`가 `rS:fT`로 풀린다).
    */
   function looksNatural(text) {
