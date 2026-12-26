@@ -955,10 +955,10 @@ test.describe('사용자 차단·메모', () => {
         if (width === 1200) expect(covered.height).toBeCloseTo(normal.height, 0);
         else expect(covered.height).toBeLessThan(normal.height); // 모바일은 제목 아래의 작성자 줄이 없다
 
-        // 제목 앞에 아이콘이 있거나 제목이 길어도 자리와 높이가 같다
+        // 제목 앞에 서브 이름·아이콘이 있거나(s/all, 이미지 글) 제목이 길어도 자리와 높이가 같다
         await row.evaluate((el) => {
           for (const title of el.querySelectorAll('span.text-ellipsis')) {
-            title.previousElementSibling.innerHTML = '<svg width="20" height="14"></svg>';
+            if (!title.previousElementSibling) title.insertAdjacentHTML('beforebegin', '<button>서브 이름</button><span><svg width="20" height="20"></svg></span>');
             title.firstChild.data = '긴 제목 '.repeat(80);
           }
         });

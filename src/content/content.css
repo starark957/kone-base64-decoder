@@ -67,17 +67,11 @@
   text-overflow: clip !important;
 }
 
-/* 제목 앞의 아이콘은 폭만 없앤다. 글마다 문구의 시작 위치가 달라지지 않는다. */
-[data-b64d-blocked='row'] :has(~ [data-b64d-blocked='title']) {
-  flex: none !important;
-  width: 0 !important;
-  min-width: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  overflow: hidden !important;
-}
-
-/* 모바일 행에서 제목 아래의 작성자 줄은 빈 줄로 남기지 않는다. */
+/*
+ * 제목 앞의 서브 이름·아이콘은 자리까지 없애 문구가 늘 같은 위치에서 시작하게 한다.
+ * 모바일 행에서 제목 아래의 작성자 줄도 빈 줄로 남기지 않는다.
+ */
+[data-b64d-blocked='row'] :has(~ [data-b64d-blocked='title']),
 [data-b64d-blocked='row'] :has(> [data-b64d-blocked='title']) ~ * {
   display: none !important;
 }
