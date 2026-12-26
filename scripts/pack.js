@@ -30,6 +30,7 @@ function checkManifest(manifest, files) {
   const refs = [
     ...manifest.content_scripts.flatMap((cs) => [...(cs.js || []), ...(cs.css || [])]),
     manifest.action.default_popup,
+    ...(manifest.background ? [manifest.background.service_worker] : []),
     ...Object.values(manifest.action.default_icon || {}),
     ...Object.values(manifest.icons || {}),
     ...(manifest.options_ui ? [manifest.options_ui.page] : []),

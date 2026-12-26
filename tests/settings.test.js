@@ -14,6 +14,7 @@ const DEFAULTS = {
   blockUsers: true,
   blockNoTrace: false,
   userMemo: true,
+  linkCheck: false,
 };
 
 test('빈 값이면 기본값 (1.0.0과 같은 동작)', () => {
@@ -38,6 +39,7 @@ test('저장된 값이 기본값보다 우선', () => {
     blockUsers: false,
     blockNoTrace: true,
     userMemo: false,
+    linkCheck: true,
   };
   assert.deepEqual(settings.normalize(saved), saved);
 });

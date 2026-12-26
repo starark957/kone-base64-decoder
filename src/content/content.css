@@ -476,6 +476,7 @@ span[data-b64d-memo]::after {
 
 /* 왼쪽 표시: 버튼과 헷갈리지 않게 파랗게 채워진 네모(누르는 기능 없음) */
 .b64d .b64d-badge {
+  position: relative;
   display: grid;
   flex: none;
   place-items: center;
@@ -484,6 +485,73 @@ span[data-b64d-memo]::after {
   border-radius: 8px;
   background: color-mix(in srgb, var(--b64d-hl) 22%, transparent);
   color: var(--b64d-hl);
+}
+
+/*
+ * 다운로드 링크 상태(link-status.js). 강조 색상으로 초록이나 분홍을 골랐어도 상태 색은 그대로여야 한다.
+ * 강조 색상 규칙이 더 구체적이라서 강조색은 !important로 바꾼다.
+ */
+.b64d.b64d-card[data-b64d-link='alive'] {
+  --b64d-state: #15803d;
+}
+
+.b64d.b64d-card[data-b64d-link='dead'] {
+  --b64d-state: #dc2626;
+  --b64d-hl: var(--b64d-state) !important;
+  border-color: color-mix(in srgb, var(--b64d-state) 65%, transparent);
+  background: color-mix(in srgb, var(--b64d-state) 10%, transparent);
+}
+
+:root.dark .b64d.b64d-card[data-b64d-link='alive'] {
+  --b64d-state: #4ade80;
+}
+
+:root.dark .b64d.b64d-card[data-b64d-link='dead'] {
+  --b64d-state: #f87171;
+}
+
+.b64d.b64d-card[data-b64d-link='dead']:hover {
+  border-color: var(--b64d-state);
+}
+
+.b64d.b64d-card[data-b64d-link='dead'] a.b64d-url {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+
+/* 상태 글자까지 흐려지지 않게, 보조 문구의 투명도 대신 글자색을 옅게 한다 */
+.b64d.b64d-card[data-b64d-link] .b64d-sub {
+  color: color-mix(in srgb, currentColor 60%, transparent);
+  opacity: 1;
+}
+
+.b64d .b64d-state {
+  color: var(--b64d-state);
+  font-weight: 700;
+}
+
+/* 유효: 왼쪽 표시의 오른쪽 아래에 겹치는 작은 체크 */
+.b64d .b64d-mark {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--b64d-state);
+  color: #ffffff;
+}
+
+:root.dark .b64d .b64d-mark {
+  color: #052e16;
+}
+
+.b64d .b64d-mark .b64d-ico {
+  width: 11px;
+  height: 11px;
+  stroke-width: 3.5;
 }
 
 /* 복사·전환 버튼은 한 묶음으로 붙여 둔다(버튼 사이 4px) */

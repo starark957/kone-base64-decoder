@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  const { api, settings, blocklist, memos } = root.B64D;
+  const { api, settings, blocklist, memos, linkCheck } = root.B64D;
   const enabled = document.getElementById('enabled');
   const options = document.getElementById('options');
   /** 켜기·끄기 옵션: data-key가 설정 이름 */
@@ -9,11 +9,15 @@
   const colors = [...document.querySelectorAll('input[name="color"]')];
   const noTrace = document.querySelector('input[data-key="blockNoTrace"]');
 
-  function render(s) {
+  const linkSwitch = document.getElementById('link-check');
+
+  /** allowed: 이 브라우저에서 kio.ac 접근을 허용했는지. 허용 전에는 설정이 켜져 있어도(동기화) 동작하지 않는다. */
+  function render(s, allowed) {
     enabled.checked = s.enabled;
     options.disabled = !s.enabled; // 꺼져 있으면 나머지 옵션은 흐리게 막는다
     for (const input of switches) input.checked = s[input.dataset.key];
     noTrace.disabled = !s.blockUsers;
+    linkSwitch.checked = s.linkCheck && allowed;
     for (const input of colors) input.checked = input.value === s.color;
   }
 
@@ -71,7 +75,21 @@
 
   async function update(patch) {
     await trySave(() => settings.save(patch));
-    render(await settings.load()); // 저장하지 못했으면 스위치가 원래대로 돌아간다
+    await refresh(); // 저장하지 못했으면 스위치가 원래대로 돌아간다
+  }
+
+  async function refresh() {
+    render(...(await Promise.all([settings.load(), api.hasOrigins(linkCheck.ORIGINS)])));
+  }
+
+  /** 켤 때는 kio.ac 접근부터 허용받는다. 거절하면 스위치가 원래대로 돌아간다. */
+  async function toggleLinkCheck() {
+    if (!linkSwitch.checked) return update({ linkCheck: false });
+    const asked = api.requestOrigins(linkCheck.ORIGINS).catch(() => false); // 누른 직후에 불러야 하므로 앞에서 기다리지 않는다
+    // 설정만 켜져 있던 경우(동기화)에도 아래에서 값이 바뀌어야 열려 있는 탭이 알아차린다
+    await trySave(() => settings.save({ linkCheck: false }));
+    const allowed = await asked;
+    return allowed ? update({ linkCheck: true }) : refresh();
   }
 
   async function init() {
@@ -80,7 +98,7 @@
     } catch {
       // 버전을 못 읽어도 팝업은 동작해야 한다
     }
-    render(await settings.load());
+    await refresh();
     renderBlocked(await blocklist.load());
     blocklist.onChange(renderBlocked);
     renderMemos(await memos.load());
@@ -89,6 +107,7 @@
     for (const input of switches) {
       input.addEventListener('change', () => update({ [input.dataset.key]: input.checked }));
     }
+    linkSwitch.addEventListener('change', toggleLinkCheck);
     for (const input of colors) {
       input.addEventListener('change', () => {
         if (input.checked) update({ color: input.value });
