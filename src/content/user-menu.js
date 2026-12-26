@@ -189,7 +189,7 @@
     box.className = CLASS;
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', '사용자 메뉴');
-    box.append(el('div', 'head', '코네 Base64 디코더'), el('div', 'name', user.nick));
+    box.append(el('div', 'head', 'Kone Helper'), el('div', 'name', user.nick));
     if (state.memo) {
       box.append(item('memo', 'memo', '메모', memos.find(state.memoList, user)?.text, () => openEditor(user, x, y)));
     }
