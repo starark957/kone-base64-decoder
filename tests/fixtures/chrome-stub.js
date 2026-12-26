@@ -21,6 +21,12 @@
           }
           for (const l of storageListeners) l(changes, 'sync');
         },
+        async remove(key) {
+          if (!(key in data)) return;
+          const changes = { [key]: { oldValue: data[key] } };
+          delete data[key];
+          for (const l of storageListeners) l(changes, 'sync');
+        },
       },
       onChanged: {
         addListener: (l) => storageListeners.add(l),

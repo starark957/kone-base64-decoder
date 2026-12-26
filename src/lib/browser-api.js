@@ -15,6 +15,10 @@
       return ext.storage.sync.set(values);
     },
 
+    storageRemove(key) {
+      return ext.storage.sync.remove(key);
+    },
+
     /** sync 영역이 바뀌면 cb(changes)를 부른다. 해제 함수를 돌려준다. */
     onStorageChanged(cb) {
       const listener = (changes, area) => {

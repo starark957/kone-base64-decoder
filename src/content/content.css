@@ -47,6 +47,155 @@
   display: none !important;
 }
 
+/*
+ * 차단한 사용자의 댓글과 글 목록의 글 (blocker.js)
+ * 기본은 안의 내용을 모두 숨기고 문구만 보인다. 가린 글이 실수로 열리지 않게 클릭도 받지 않는다.
+ */
+[data-b64d-blocked='gone'],
+[data-b64d-blocked='post'] > *,
+[data-b64d-blocked='comment'] > * {
+  display: none !important;
+}
+
+[data-b64d-blocked='blank'],
+[data-b64d-blocked='row'] * {
+  visibility: hidden !important;
+}
+
+/* 글 목록의 문구는 제목 글자 앞에 놓아 다른 글의 제목과 줄을 맞춘다. 제목 글자는 그 뒤에 안 보이게 남는다. */
+[data-b64d-blocked='title'] {
+  text-overflow: clip !important;
+}
+
+/*
+ * 제목 앞의 서브 이름·아이콘은 자리까지 없애 문구가 늘 같은 위치에서 시작하게 한다.
+ * 모바일 행에서 제목 아래의 작성자 줄도 빈 줄로 남기지 않는다.
+ */
+[data-b64d-blocked='row'] :has(~ [data-b64d-blocked='title']),
+[data-b64d-blocked='row'] :has(> [data-b64d-blocked='title']) ~ * {
+  display: none !important;
+}
+
+[data-b64d-blocked='row'],
+[data-b64d-blocked='post'],
+[data-b64d-blocked='comment'] {
+  pointer-events: none !important;
+}
+
+[data-b64d-blocked='title']::before,
+[data-b64d-blocked='post']::before,
+[data-b64d-blocked='comment']::before {
+  color: #52525b; /* 코네의 행은 글자색이 이미 흐린 곳이 있어, 물려받지 않고 정한다 */
+  font-size: 14px;
+  font-weight: 500;
+}
+
+:root.dark [data-b64d-blocked='title']::before,
+:root.dark [data-b64d-blocked='post']::before,
+:root.dark [data-b64d-blocked='comment']::before {
+  color: #b4b4bd;
+}
+
+[data-b64d-blocked='post']::before,
+[data-b64d-blocked='comment']::before {
+  display: block;
+  line-height: 20px;
+}
+
+[data-b64d-blocked='title']::before {
+  content: '차단한 사용자의 글';
+  visibility: visible;
+}
+
+[data-b64d-blocked='post']::before {
+  content: '차단한 사용자의 글';
+  padding: 4px 12px;
+}
+
+[data-b64d-blocked='comment']::before {
+  content: '차단한 사용자의 댓글';
+}
+
+/* 닉네임 우클릭 메뉴(body 끝에 붙는다): 머리글 / 닉네임 / 항목을 가는 선으로 나눈다 */
+.b64d-menu {
+  position: fixed;
+  z-index: 2147483000;
+  box-sizing: border-box;
+  min-width: 200px;
+  max-width: 280px;
+  padding: 4px 0;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  color: #212121;
+  font: 15px/1.4 system-ui, -apple-system, 'Segoe UI', 'Malgun Gothic', sans-serif;
+  text-align: left;
+}
+
+:root.dark .b64d-menu {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: #2e2e2e;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+  color: #ffffff;
+}
+
+.b64d-menu .b64d-menu-head,
+.b64d-menu .b64d-menu-name {
+  overflow: hidden;
+  padding: 7px 16px;
+  color: color-mix(in srgb, currentColor 60%, transparent);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.b64d-menu .b64d-menu-head {
+  font-size: 12.5px;
+}
+
+.b64d-menu .b64d-menu-name,
+.b64d-menu .b64d-menu-item {
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.b64d-menu .b64d-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 9px 16px;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.b64d-menu .b64d-menu-item:hover,
+.b64d-menu .b64d-menu-item:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.b64d-menu .b64d-ico {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.b64d-menu .b64d-menu-note {
+  display: block;
+  font-size: 12px;
+  opacity: 0.6;
+}
+
 /* ── 글자로 풀린 결과(제목·목록 제목·본문 문장): 파란 칩 + 왼쪽 강조선 ── */
 .b64d.b64d-text {
   padding: 0.05em 0.4em 0.05em 0.45em;
