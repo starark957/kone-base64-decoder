@@ -602,16 +602,22 @@ test.describe('사용자 차단·메모', () => {
     expect(await prevented(page.locator('#c-text'))).toBe(false);
   });
 
-  test('닉네임을 한 번 더 우클릭하면 메뉴가 닫히고 브라우저 메뉴가 닉네임에서 열린다', async () => {
+  /** 브라우저 메뉴가 열릴 우클릭의 대상을 기록하기 시작한다. 돌려주는 함수는 그동안의 기록을 꺼낸다. */
+  async function recordNative() {
     // 확장이 막지 않은 우클릭만 여기까지 온다. 실제 브라우저 메뉴가 떠서 테스트를 멈추지 않게 기록만 하고 막는다.
     await page.evaluate(() => {
       window.nativeMenus = [];
       window.addEventListener('contextmenu', (e) => {
-        window.nativeMenus.push(e.target.closest('a')?.getAttribute('href') ?? e.target.className);
+        const target = e.target.closest('a')?.getAttribute('href') ?? e.target.className;
+        window.nativeMenus.push(e.defaultPrevented ? 'prevented' : target);
         e.preventDefault();
       });
     });
-    const native = () => page.evaluate(() => window.nativeMenus.splice(0));
+    return () => page.evaluate(() => window.nativeMenus.splice(0));
+  }
+
+  test('닉네임을 한 번 더 우클릭하면 메뉴가 닫히고 브라우저 메뉴가 닉네임에서 열린다', async () => {
+    const native = await recordNative();
     const rightClick = (x, y) => page.mouse.click(x, y, { button: 'right' });
     const menu = menuOf(page);
     const nick = nickname('comment-90001');
@@ -647,6 +653,76 @@ test.describe('사용자 차단·메모', () => {
     await menu.locator('.b64d-menu-input').click({ button: 'right' });
     expect(await native()).toEqual(['b64d-menu-input']);
     await expect(menu.locator('.b64d-menu-input')).toHaveValue('쓰던 메모');
+    await page.keyboard.press('Escape');
+
+    // Shift를 누르면 처음부터 브라우저 메뉴
+    await nick.click({ button: 'right', modifiers: ['Shift'] });
+    await expect(menu).toHaveCount(0);
+    expect(await native()).toEqual(['/u/fake_user_01']);
+  });
+
+  test('메뉴가 다른 닉네임을 덮고 있어도 메뉴 위의 우클릭은 두 번째 우클릭이다', async () => {
+    const native = await recordNative();
+    await nickname('comment-90001').click({ button: 'right' });
+    const box = await menuOf(page).boundingBox();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await nickname('comment-90006').evaluate((el, [left, top]) => {
+      Object.assign(el.style, { position: 'fixed', left: `${left - 10}px`, top: `${top - 10}px` });
+    }, [x, y]);
+    await page.mouse.click(x, y, { button: 'right' });
+    await expect(menuOf(page)).toHaveCount(0);
+    expect(await native()).toEqual(['/u/fake_user_06']);
+  });
+
+  test('메뉴가 열린 동안 페이지가 닉네임 요소를 바꿔도 같은 사람인지로 판단한다', async () => {
+    const native = await recordNative();
+    const link = () => page.locator('#comment-90001 a.contents[href^="/u/"]', { hasText: /./ }).first();
+    const besideMenu = { button: 'right', position: { x: 1, y: 1 } };
+
+    // 새 요소로 바뀐 같은 사람: 두 번째 우클릭
+    await nickname('comment-90001').click({ button: 'right' });
+    await link().evaluate((el) => el.replaceWith(el.cloneNode(true)));
+    await nickname('comment-90001').click(besideMenu);
+    await expect(menuOf(page)).toHaveCount(0);
+    expect(await native()).toEqual(['/u/fake_user_01']);
+
+    // 같은 요소가 다른 사람으로 바뀌면 그 사람의 첫 번째 우클릭
+    await nickname('comment-90001').click({ button: 'right' });
+    await link().evaluate((el) => {
+      el.setAttribute('href', '/u/fake_user_77');
+      el.querySelector('span').textContent = '가짜닉네임77';
+    });
+    await nickname('comment-90001').click(besideMenu);
+    await expect(menuOf(page)).toContainText('가짜닉네임77');
+    expect(await native()).toEqual([]);
+  });
+
+  test('키보드로 연 우클릭 메뉴도 두 번째에는 브라우저 메뉴이고, 끊긴 우클릭이 다음 메뉴를 막지 않는다', async () => {
+    const native = await recordNative();
+    const menu = menuOf(page);
+    // 메뉴 키는 pointerdown 없이 초점이 있는 요소에 contextmenu를 보낸다
+    const menuKey = (locator) => locator.evaluate((el) =>
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+
+    await menuKey(nickname('comment-90001'));
+    await expect(menu).toHaveCount(1);
+    await menuKey(menu.locator('button').first());
+    await expect(menu).toHaveCount(0);
+    expect(await native()).toHaveLength(1);
+
+    await menuKey(nickname('comment-90001'));
+    await expect(menu).toHaveCount(1);
+    await menuKey(nickname('comment-90001'));
+    await expect(menu).toHaveCount(0);
+    expect(await native()).toEqual(['/u/fake_user_01']);
+
+    // Windows에서 메뉴 위를 누른 채 창 밖으로 나가 놓으면 contextmenu가 오지 않는다
+    await nickname('comment-90001').click({ button: 'right' });
+    await menu.evaluate((el) => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 2 })));
+    await expect(menu).toHaveCount(0);
+    await page.keyboard.press('Tab');
+    await menuKey(nickname('comment-90006'));
+    await expect(menu).toContainText('가짜닉네임6');
   });
 
   test('차단하면 그 사람의 댓글이 가려지고 다른 사람의 답글은 남으며, 풀린 다른 댓글은 그대로다', async () => {

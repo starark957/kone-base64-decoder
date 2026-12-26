@@ -22,9 +22,9 @@
 
   /** 켜진 기능과 지금 메모. 둘 다 꺼져 있으면 우클릭을 가로채지 않는다. */
   let state = { block: false, memo: false, memoList: [] };
-  /** 열려 있는 메뉴 { box, el(우클릭한 닉네임 요소), editing } */
+  /** 열려 있는 메뉴 { box, user(우클릭한 사용자), editing } */
   let menu = null;
-  /** 메뉴가 열린 채 오른쪽 버튼을 눌러 닫은 메뉴 { el, inside(메뉴 위에서 눌렀는지) }. 이어지는 contextmenu에서 쓴다. */
+  /** 메뉴가 열린 채 오른쪽 버튼을 눌러 닫은 메뉴 { user, inside(메뉴 위에서 눌렀는지) }. 이어지는 contextmenu에서 쓴다. */
   let rightPressed = null;
 
   function el(tag, name, text) {
@@ -208,7 +208,7 @@
     // 메모를 적을 때 페이지의 단축키가 눌리지 않게 한다
     for (const type of ['keydown', 'keypress', 'keyup']) box.addEventListener(type, (e) => e.stopPropagation());
     document.body.append(box);
-    menu = { box, el: user.el, editing: false };
+    menu = { box, user, editing: false };
     place(box, x, y);
     box.querySelector('button').focus({ preventScroll: true });
   }
@@ -222,8 +222,13 @@
     rightPressed = null;
     if (!menu) return;
     const inside = menu.box.contains(e.target);
-    if (e.button === 2 && !menu.editing) rightPressed = { el: menu.el, inside };
+    if (e.button === 2 && !menu.editing) rightPressed = { user: menu.user, inside };
     if (!inside || rightPressed) close();
+  }
+
+  /** 같은 닉네임인지. 메뉴가 열린 동안 페이지가 요소를 새로 만들거나 다른 사람에게 다시 쓸 수 있어 사용자도 비교한다. */
+  function isSameName(a, b) {
+    return a.id === b.id && a.nick === b.nick && (a.el === b.el || !a.el.isConnected);
   }
 
   /**
@@ -231,14 +236,16 @@
    * Shift를 누르고 우클릭하면 브라우저 메뉴가 그대로 나온다.
    */
   function onContextMenu(e) {
-    const second = rightPressed;
-    rightPressed = null;
     const target = e.target instanceof Element ? e.target : null;
-    if (menu && target && menu.box.contains(target)) return;
+    if (menu?.editing && target && menu.box.contains(target)) return;
+    // 키보드로 열면 pointerdown이 없어 앞의 메뉴가 아직 열려 있다
+    const previous = rightPressed ?? menu;
+    rightPressed = null;
     close();
     if (!(state.block || state.memo) || e.shiftKey) return;
     const user = target && users.at(target);
-    if (!user || second?.inside || second?.el === user.el) return;
+    if (!user) return;
+    if (previous && (previous.inside || isSameName(previous.user, user))) return;
     e.preventDefault();
     e.stopPropagation();
     open(user, e.clientX, e.clientY);
@@ -253,6 +260,7 @@
     document.addEventListener('contextmenu', onContextMenu, true);
     document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('keydown', (e) => {
+      rightPressed = null; // 누른 채 창 밖에서 놓아 contextmenu가 오지 않은 우클릭은 잊는다
       if (e.key === 'Escape' && !e.isComposing) close();
     }, true);
     root.addEventListener('popstate', close); // 뒤로·앞으로 가면 메뉴의 닉네임이 화면에서 사라진다
