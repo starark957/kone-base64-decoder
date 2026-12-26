@@ -294,8 +294,16 @@ span[data-b64d-memo] {
   white-space: nowrap;
 }
 
-:has(> span[data-b64d-memo]) {
+/* 닉네임을 감싼 요소 중 줄어들지 않는 것(shrink-0)이 있으면 메모가 칸 끝에서 잘린다. */
+:has(> span[data-b64d-memo]),
+.shrink-0:has(> * > span[data-b64d-memo]) {
+  flex-shrink: 1;
   min-width: 0;
+}
+
+/* 데스크톱 행의 작성자 칸은 양옆 칸과의 간격을 절반쯤 빌려 짧은 메모가 다 보이게 한다. */
+div[title] > div:has(span[data-b64d-memo]) {
+  margin-inline: -7px;
 }
 
 span[data-b64d-memo]::after {

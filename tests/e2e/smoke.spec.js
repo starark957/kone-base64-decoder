@@ -824,8 +824,9 @@ test.describe('사용자 차단·메모', () => {
       const other = list.locator('a[href$="/r2"] span.align-middle:visible');
       // 긴 메모도 행 높이를 늘리거나 작성자 칸 밖으로 넘치지 않는다
       const layout = () => other.evaluate((el) => {
-        const cell = el.closest('div[title]');
-        return { height: cell.offsetHeight, overflow: el.getBoundingClientRect().right > cell.getBoundingClientRect().right + 1 };
+        // 코네의 작성자 칸은 넘친 내용을 잘라 낸다(overflow-hidden). 그 안에 다 들어와야 메모가 잘리지 않는다.
+        const cell = el.parentElement.closest('.overflow-hidden');
+        return { height: el.closest('div[title]').offsetHeight, overflow: el.getBoundingClientRect().right > cell.getBoundingClientRect().right + 1 };
       });
       const before = await layout();
       await writeMemo(list, other, '아주 긴 메모를 적어도 목록의 모양이 그대로인지 확인합니다');
@@ -835,6 +836,15 @@ test.describe('사용자 차단·메모', () => {
       expect(await other.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       expect(await other.evaluate((el) => getComputedStyle(el, '::after').color !== getComputedStyle(el).color)).toBe(true);
       await expect(other).toHaveAttribute('title', '아주 긴 메모를 적어도 목록의 모양이 그대로인지 확인합니다');
+      // 짧은 메모는 줄어들지 않고 다 보인다
+      await writeMemo(list, other, '네 글자');
+      await expect(other).toHaveAttribute('data-b64d-memo', '네 글자');
+      expect(await layout()).toEqual({ height: before.height, overflow: false });
+      const memoWidth = () => other.evaluate((el) => parseFloat(getComputedStyle(el, '::after').width));
+      const shown = await memoWidth();
+      await other.evaluate((el) => { el.closest('div[title]').style.gridTemplateColumns = '4rem minmax(0, 1fr) 30rem'; });
+      expect(shown).toBeCloseTo(await memoWidth(), 0);
+      await other.evaluate((el) => { el.closest('div[title]').style.gridTemplateColumns = ''; });
       await writeMemo(list, other, '목록에서');
       await expect(other).toHaveAttribute('data-b64d-memo', '목록에서');
       await other.evaluate((el) => { el.firstChild.data = '다른 사람'; });
