@@ -24,7 +24,8 @@
 
   /**
    * BLOCKED_ATTR의 값. 문구와 모양은 content.css에 있다.
-   * - post, comment: 내용을 모두 가리고 그 자리에 "차단한 사용자의 글/댓글"만 보인다
+   * - row, title: 글 목록의 행은 자리를 그대로 두고 안 보이게만 하고, 제목 자리에 "차단한 사용자의 글"을 보인다
+   * - post, comment: 내용을 모두 없애고 그 자리에 "차단한 사용자의 글/댓글"만 보인다(post는 제목을 못 찾은 행)
    * - blank: 보이지 않지만 자리는 남는다(프로필 사진 칸. 없애면 문구와 답글의 줄이 어긋난다)
    * - gone: 자리까지 없앤다
    */
@@ -40,6 +41,13 @@
     const column = path.at(-1); // 댓글 블록 바로 아래 칸(닉네임 줄·내용과 답글들이 들어 있다)
     const row = path.at(-2) ?? column;
     return { row, aside: [...comment.children].filter((el) => el !== column) };
+  }
+
+  /** 글 목록의 행 하나를 숨길 요소에 더한다. 데스크톱·모바일 제목이 한 행에 함께 있어 모두 표시한다. */
+  function hidePost(hide, row, noTrace) {
+    const titles = noTrace ? [] : row.querySelectorAll(selectors.listTitle);
+    hide.set(row, noTrace ? GONE : titles.length > 0 ? 'row' : 'post');
+    for (const title of titles) hide.set(title, 'title');
   }
 
   /** 지금 화면에 차단 목록을 적용한다. noTrace면 안내 문구도 남기지 않는다. */
@@ -59,7 +67,7 @@
     }
     if (index.nicks.size > 0) {
       for (const author of document.querySelectorAll(selectors.block.listAuthor)) {
-        if (blocklist.isBlockedInList(index, author.textContent.trim())) hide.set(author.closest('a'), noTrace ? GONE : 'post');
+        if (blocklist.isBlockedInList(index, author.textContent.trim())) hidePost(hide, author.closest('a'), noTrace);
       }
     }
     for (const el of document.querySelectorAll(`[${BLOCKED_ATTR}]`)) if (!hide.has(el)) el.removeAttribute(BLOCKED_ATTR);

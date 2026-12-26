@@ -529,7 +529,14 @@ test.describe('사용자 차단', () => {
     await nickname(id).click({ button: 'right' });
     await menuOf(page).locator('button').click();
   }
-  const label = (locator) => locator.evaluate((el) => getComputedStyle(el, '::before').content);
+  /** 지금 보이는 안내 문구의 스타일. 글 목록의 문구는 행이 아니라 제목 요소에 있고, 한 행에 데스크톱·모바일 제목이 함께 있다. */
+  const labelStyle = (locator) =>
+    locator.evaluate((el) => {
+      const holder = [...el.querySelectorAll('[data-b64d-blocked="title"]')].find((t) => t.getClientRects().length > 0) ?? el;
+      const { content, visibility, color } = getComputedStyle(holder, '::before');
+      return { content: visibility === 'visible' ? content : 'hidden', color };
+    });
+  const label = async (locator) => (await labelStyle(locator)).content;
   /** 자리는 남고 안내 문구만 보이는지. 닉네임·제목·내용은 하나도 보이지 않아야 한다. */
   async function expectCovered(locator) {
     await expect(locator).toBeVisible();
@@ -651,7 +658,7 @@ test.describe('사용자 차단', () => {
         await list.setViewportSize({ width, height: 800 });
         await list.goto(LIST_URL);
         await expectCovered(list.locator('a[href$="/r6"]'));
-        await expect(list.locator('[data-b64d-blocked]')).toHaveCount(1);
+        await expect(list.locator('a[data-b64d-blocked]')).toHaveCount(1);
       }
       // 프레임워크가 행을 재사용해 작성자 글자만 바꾸는 경우
       const setAuthor = (row, name) =>
@@ -751,6 +758,44 @@ test.describe('사용자 차단', () => {
     }
   });
 
+  test('글 목록의 안내 문구는 다른 글의 제목과 같은 자리에서 시작하고 행 높이도 같다', async () => {
+    const list = await context.newPage();
+    /** 행에서 지금 보이는 레이아웃의 제목 요소의 왼쪽 끝과 줄의 가운데, 행 높이(모두 행 기준) */
+    const place = (id) =>
+      list.locator(`a[href$="/${id}"]`).evaluate((row) => {
+        const box = row.getBoundingClientRect();
+        const title = [...row.querySelectorAll('span.text-ellipsis')].find((el) => el.getClientRects().length > 0).getBoundingClientRect();
+        return { left: title.left - box.left, middle: (title.top + title.bottom) / 2 - box.top, height: box.height };
+      });
+    try {
+      await blockComment('comment-90001');
+      await list.goto(LIST_URL);
+      const row = list.locator('a[href$="/r6"]');
+      for (const width of [1200, 500]) {
+        await list.setViewportSize({ width, height: 800 });
+        await expectCovered(row);
+        const normal = await place('r2');
+        const covered = await place('r6');
+        expect(covered.left).toBeCloseTo(normal.left, 0);
+        expect(covered.middle).toBeCloseTo(normal.middle, 0);
+        if (width === 1200) expect(covered.height).toBeCloseTo(normal.height, 0);
+        else expect(covered.height).toBeLessThan(normal.height); // 모바일은 제목 아래의 작성자 줄이 없다
+
+        // 제목 앞에 아이콘이 있거나 제목이 길어도 자리와 높이가 같다
+        await row.evaluate((el) => {
+          for (const title of el.querySelectorAll('span.text-ellipsis')) {
+            title.previousElementSibling.innerHTML = '<svg width="20" height="14"></svg>';
+            title.firstChild.data = '긴 제목 '.repeat(80);
+          }
+        });
+        await expectCovered(row);
+        expect(await place('r6')).toEqual({ left: covered.left, middle: covered.middle, height: covered.height });
+      }
+    } finally {
+      await list.close();
+    }
+  });
+
   test('기본은 자리에 안내 문구만 남기고, 흔적 없이 숨기기를 켜면 자리까지 사라진다', async () => {
     const option = popup.locator('[data-key="blockNoTrace"]');
     const flip = (key) => popup.locator('label.row', { has: popup.locator(`[data-key="${key}"]`) }).click();
@@ -767,11 +812,11 @@ test.describe('사용자 차단', () => {
       // 행의 글자색이 흐려도 문구는 라이트·다크 모드 모두 잘 읽힌다(명암비 7 이상)
       for (const [dark, background] of [[false, [255, 255, 255]], [true, [11, 11, 12]]]) {
         for (const locator of [row, page.locator('#row-text')]) {
-          const color = await locator.evaluate((el, on) => {
+          await locator.evaluate((el, on) => {
             document.documentElement.classList.toggle('dark', on);
             el.style.color = 'rgba(128, 128, 128, 0.5)';
-            return getComputedStyle(el, '::before').color;
           }, dark);
+          const { color } = await labelStyle(locator);
           expect(contrast(color.match(/[\d.]+/g).map(Number), background), `${color} (dark: ${dark})`).toBeGreaterThanOrEqual(7);
         }
       }
