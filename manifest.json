@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Kone Helper",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "description": "코네(kone.gg)를 편하게 보는 도구입니다. 게시물·댓글·글 목록의 Base64 문장을 자동으로 풀고, 사용자 차단과 메모를 지원합니다. 비공식 확장 프로그램입니다.",
   "icons": {
     "16": "icons/icon-16.png",

@@ -1,4 +1,4 @@
-# Chrome 웹 스토어 등록 자료 (1.2.0)
+# Chrome 웹 스토어 등록 자료 (1.3.0)
 
 개발자 대시보드(https://chrome.google.com/webstore/devconsole)의 각 칸에 그대로 붙여 넣을 내용입니다.
 이미지는 `node scripts/store-shots.js`로 다시 만들 수 있습니다(`store/images/`).
@@ -6,7 +6,7 @@
 ## 1. 패키지
 
 - 스토어 업로드와 심사 제출은 Release를 게시하면 Actions(`.github/workflows/store.yml`)가 자동으로 합니다.
-- 직접 올릴 때의 파일: `dist/kone-base64-decoder-1.2.0.zip` (`npm run pack`으로 생성)
+- 직접 올릴 때의 파일: `dist/kone-base64-decoder-1.3.0.zip` (`npm run pack`으로 생성)
 
 ## 2. 스토어 등록정보 (Store listing)
 
@@ -139,6 +139,6 @@ No login is required. Open any post on https://kone.gg/s/somisoft that contains 
 ## 6. 제출 전 확인
 
 - [ ] 개발자 계정 등록(최초 1회, 등록비 5달러)과 2단계 인증
-- [ ] zip 업로드 후 이름·버전(1.2.0)이 맞게 읽히는지
+- [ ] zip 업로드 후 이름·버전(1.3.0)이 맞게 읽히는지
 - [ ] 등록정보, 그래픽 자료, 개인정보 보호 관행, 배포 탭을 모두 채움
 - [ ] "검토를 위해 제출" → 보통 며칠 안에 결과 메일
