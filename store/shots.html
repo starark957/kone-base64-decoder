@@ -150,8 +150,8 @@
             <p>역자 한마디: ${enc('오래 기다리셨습니다. 마지막 화입니다.')}</p>`,
         }) + '</div><iframe class="popup" src="../src/popup/popup.html"></iframe></div>',
 
-      tile: () => `<div class="brand"><img src="../icons/icon-128.png" alt=""><h1>코네<br>Base64 디코더</h1></div>
-        <p class="sub">게시물·댓글·목록의 Base64 문장을 자동으로 풀어 줍니다</p>`,
+      tile: () => `<div class="brand"><img src="../icons/icon-128.png" alt=""><h1>Kone Helper</h1></div>
+        <p class="sub">Base64 자동 디코딩, 사용자 차단, 메모까지<br>코네(kone.gg)를 더 편하게</p>`,
     };
 
     if (scene === 'dark') document.documentElement.classList.add('dark');
@@ -161,8 +161,15 @@
   <script src="../src/lib/browser-api.js"></script>
   <script src="../src/lib/base64.js"></script>
   <script src="../src/lib/settings.js"></script>
+  <script src="../src/lib/user-entries.js"></script>
+  <script src="../src/lib/blocklist.js"></script>
+  <script src="../src/lib/memos.js"></script>
   <script src="../src/content/selectors.js"></script>
   <script src="../src/content/replacer.js"></script>
+  <script src="../src/content/users.js"></script>
+  <script src="../src/content/blocker.js"></script>
+  <script src="../src/content/memo-view.js"></script>
+  <script src="../src/content/user-menu.js"></script>
   <script src="../src/content/content.js"></script>
 </body>
 </html>

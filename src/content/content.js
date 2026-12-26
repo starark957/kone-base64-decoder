@@ -1,9 +1,9 @@
 // 코네 페이지에 주입되는 콘텐츠 스크립트.
-// 설정을 읽어 게시물 본문·제목, 글 목록 제목과 댓글을 디코딩하고, 화면이 다시 그려지면 재처리한다.
+// 설정을 읽어 게시물 본문·제목, 글 목록 제목과 댓글을 디코딩하고, 차단한 사용자를 숨기고, 메모를 보여 준다. 화면이 다시 그려지면 재처리한다.
 (function (root) {
   'use strict';
 
-  const { settings, selectors, base64, replacer } = root.B64D;
+  const { settings, selectors, base64, replacer, blocklist, memos, users, blocker, memoView, userMenu } = root.B64D;
 
   /** 처리가 무거울 때(긴 글 등) 다음 처리까지 기다리는 시간 */
   const THROTTLE_MS = 200;
@@ -11,6 +11,10 @@
   const CHEAP_SCAN_MS = 8;
 
   let current = settings.normalize(undefined);
+  /** 차단한 사용자 색인 */
+  let blocked = blocklist.toIndex([]);
+  /** 사용자 메모 목록 */
+  let memoList = [];
   let observer = null;
   let timer = 0;
 
@@ -37,18 +41,27 @@
     },
   ]);
 
-  /** 지금 설정으로 처리할 영역들과 그 선택자 합집합 */
+  /** 사용자 차단이나 메모가 켜져 있을 때 바뀌는지 볼 곳 */
+  const USER_WATCH = [
+    `${selectors.user.comment} ${selectors.user.userLink}`,
+    selectors.user.postAuthor,
+    selectors.user.listAuthor,
+    // 가린 곳 안에서 닉네임이나 제목이 없어지거나 새로 그려지면 다시 가리거나 풀어야 한다
+    '[data-b64d-blocked]',
+  ];
+
+  /** 지금 설정으로 디코딩할 영역들(꺼져 있으면 빈 배열)과, 바뀌면 다시 처리할 곳의 선택자 합집합 */
   let areas = [];
-  let areaUnion = '';
+  let watchUnion = '';
 
   /** 설정에 맞춰 영역별 기준·표시 방식을 만든다. */
   function buildAreas(s) {
-    areas = ALL_AREAS.filter((a) => s[a.key]).map((a) => ({
+    areas = ALL_AREAS.filter((a) => s.enabled && s[a.key]).map((a) => ({
       selector: a.selector,
       opts: s.shortTokens ? a.opts : { ...a.opts, allowShort: false },
       display: { linkify: a.linkify, koneSameTab: s.koneSameTab, isolateClicks: !!a.isolateClicks, join: a.join || null },
     }));
-    areaUnion = areas.map((a) => a.selector).join(', ');
+    watchUnion = [...areas.map((a) => a.selector), ...(s.blockUsers || s.userMemo ? USER_WATCH : [])].join(', ');
   }
 
   /** 확장이 DOM을 바꾸는 동안에는 감시를 멈춰 자기 변경에 다시 반응하지 않게 한다. */
@@ -57,16 +70,23 @@
     try {
       fn();
     } finally {
-      if (observer) observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      // href: 프레임워크가 댓글을 재사용하면서 닉네임 글자는 그대로 두고 프로필 주소의 ID만 바꿀 수 있다
+      if (observer) observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributeFilter: ['href'] });
     }
   }
 
   function scan() {
     if (timer) clearTimeout(timer);
     timer = 0;
-    if (!current.enabled || areas.length === 0) return;
+    if (!watchUnion) return;
     const t0 = performance.now();
     withoutObserver(() => {
+      if (current.blockUsers || current.userMemo) {
+        const found = users.findAll();
+        if (current.blockUsers) blocker.apply(found, blocked, current.blockNoTrace);
+        if (current.userMemo) memoView.apply(found, memoList);
+      }
+      if (areas.length === 0) return;
       replacer.reconcile();
       for (const area of areas) {
         for (const el of document.querySelectorAll(area.selector)) {
@@ -85,7 +105,7 @@
 
   /** 바뀐 곳이 처리 대상 영역과 관련 있는지. 시계·조회수 같은 다른 곳의 변경은 무시한다. */
   function isRelevant(records) {
-    const union = areaUnion;
+    const union = watchUnion;
     if (!union) return false;
     for (const r of records) {
       const el = r.target.nodeType === Node.ELEMENT_NODE ? r.target : r.target.parentElement;
@@ -108,9 +128,13 @@
    *   (변경이 계속 이어져도 처리가 무한히 밀리지 않게).
    */
   function onMutations(records) {
-    if (!current.enabled || timer || !isRelevant(records)) return;
+    if (timer || !isRelevant(records)) return;
     if (debug.lastScanMs < CHEAP_SCAN_MS) scan();
     else timer = setTimeout(scan, THROTTLE_MS);
+  }
+
+  function updateMenu() {
+    userMenu.update({ block: current.blockUsers, memo: current.userMemo, memoList });
   }
 
   function applySettings(next) {
@@ -119,17 +143,35 @@
     document.documentElement.dataset.b64d = next.enabled ? 'on' : 'off';
     document.documentElement.dataset.b64dColor = next.color;
     // 설정이 바뀌면 모두 원문으로 되돌리고 새 설정으로 처음부터 다시 처리한다.
-    withoutObserver(() => replacer.restoreAll());
+    withoutObserver(() => {
+      replacer.restoreAll();
+      blocker.clear();
+      memoView.clear();
+    });
+    userMenu.close();
+    updateMenu();
     scan();
   }
 
   replacer.installClickHandler();
+  userMenu.install();
   observer = new MutationObserver(onMutations);
 
   function start() {
-    settings.load().then((s) => {
+    Promise.all([settings.load(), blocklist.load(), memos.load()]).then(([s, list, memoEntries]) => {
+      blocked = blocklist.toIndex(list);
+      memoList = memoEntries;
       applySettings(s);
       settings.onChange(applySettings);
+      blocklist.onChange((next) => {
+        blocked = blocklist.toIndex(next);
+        scan();
+      });
+      memos.onChange((next) => {
+        memoList = next;
+        updateMenu();
+        scan();
+      });
     });
   }
 

@@ -63,7 +63,7 @@ test.describe('바꿔야 하는 문자열', () => {
   });
 
   test('끝에 줄바꿈이 붙은 결과(echo | base64)는 걷어 낸다', () => {
-    assert.equal(only('[번역] T3NhbmFpCg==', AREA.title).text, 'Osanai');
+    assert.equal(only('[번역] QmFuYW5hCg==', AREA.title).text, 'Banana');
     assert.equal(only(enc('  본문 속 문장입니다\n\n')).text, '본문 속 문장입니다');
   });
 
@@ -85,7 +85,7 @@ test.describe('바꿔야 하는 문자열', () => {
 
   test('패딩 없는 8·12자: 결과가 자연스러운 글이면 푼다', () => {
     const cases = { '7ZWc6riA': '한글', '67KI7Jet67O4': '번역본', '44OS44Kr44Oq': 'ヒカリ', '5Y+k44GE': '古い', '5p2x5Lqs': '東京',
-      SGVsbG8h: 'Hello!', T3NhbmFp: 'Osanai', Uk9JUk9JTU1E: 'ROIROIMMD', TU9NTzIy: 'MOMO22', SGVsbG8gS29u: 'Hello Kon' };
+      SGVsbG8h: 'Hello!', QmFuYW5h: 'Banana', VEVTVEVSTU1E: 'TESTERMMD', RkFLRTIy: 'FAKE22', SGVsbG8gS29u: 'Hello Kon' };
     for (const [token, text] of Object.entries(cases)) {
       assert.equal(enc(text), token);
       assert.equal(only(`글 ${token} 끝`).text, text, token);
@@ -95,7 +95,7 @@ test.describe('바꿔야 하는 문자열', () => {
   });
 
   test('패딩(=)을 뗀 10·11·14·15자도 결과가 자연스러운 글이면 푼다', () => {
-    const cases = { WW91VHViZQ: 'YouTube', UmVkZ2VjdFg: 'RedgectX', SGVsbG8gS29uZQ: 'Hello Kone', TWFjQm9vayBQcm8: 'MacBook Pro' };
+    const cases = { WW91VHViZQ: 'YouTube', U2FtcGxlc1g: 'SamplesX', SGVsbG8gS29uZQ: 'Hello Kone', TWFjQm9vayBQcm8: 'MacBook Pro' };
     for (const [token, text] of Object.entries(cases)) {
       assert.equal(enc(text).replace(/=+$/, ''), token);
       assert.equal(only(`글 ${token} 끝`).text, text, token);
@@ -103,27 +103,27 @@ test.describe('바꿔야 하는 문자열', () => {
     }
   });
 
-  test('코네 실제 제목: UmVkZ2VjdFg 영상 몇개 → RedgectX', () => {
-    const text = 'UmVkZ2VjdFg 영상 몇개';
+  test('제목 속 작가 이름: U2FtcGxlc1g 영상 몇개 → SamplesX', () => {
+    const text = 'U2FtcGxlc1g 영상 몇개';
     const m = only(text, AREA.title);
-    assert.equal(text.slice(m.start, m.end), 'UmVkZ2VjdFg');
-    assert.equal(m.text, 'RedgectX');
+    assert.equal(text.slice(m.start, m.end), 'U2FtcGxlc1g');
+    assert.equal(m.text, 'SamplesX');
   });
 
-  test('/로 붙은 Base64는 그 조각만 (코네 실제 제목: [후타/UmFkUm9hY2hIRA==])', () => {
-    const text = '[후타/UmFkUm9hY2hIRA==] 틴 타이탄 - 레이븐과 스타파이어';
+  test('/로 붙은 Base64는 그 조각만 ([후타/Rm9vTWFrZXJIRA==])', () => {
+    const text = '[후타/Rm9vTWFrZXJIRA==] 예시 작품 - 첫째와 둘째';
     const m = only(text, AREA.title);
-    assert.equal(text.slice(m.start, m.end), 'UmFkUm9hY2hIRA==');
-    assert.equal(m.text, 'RadRoachHD');
-    assert.equal(only('[MMD/UmFkUm9hY2hIRA==]', AREA.title).text, 'RadRoachHD');
+    assert.equal(text.slice(m.start, m.end), 'Rm9vTWFrZXJIRA==');
+    assert.equal(m.text, 'FooMakerHD');
+    assert.equal(only('[MMD/Rm9vTWFrZXJIRA==]', AREA.title).text, 'FooMakerHD');
     assert.equal(only(`후타/${enc('안녕하세요')}/번역`).text, '안녕하세요');
   });
 
   test('패딩(=) 뒤에 /가 붙어도 (UmFk...==/후타, Qw==/Mg==)', () => {
-    const text = '[UmFkUm9hY2hIRA==/후타]';
+    const text = '[Rm9vTWFrZXJIRA==/후타]';
     const m = only(text, AREA.title);
-    assert.equal(text.slice(m.start, m.end), 'UmFkUm9hY2hIRA==');
-    assert.equal(m.text, 'RadRoachHD');
+    assert.equal(text.slice(m.start, m.end), 'Rm9vTWFrZXJIRA==');
+    assert.equal(m.text, 'FooMakerHD');
     const two = 'Qw==/Mg==';
     const ms = findMatches(two, AREA.title);
     assert.deepEqual(ms.map((x) => [two.slice(x.start, x.end), x.text]), [['Qw==', 'C'], ['Mg==', '2']]);
@@ -133,16 +133,16 @@ test.describe('바꿔야 하는 문자열', () => {
     assert.equal(only('aVBob25l', AREA.title).text, 'iPhone');
   });
 
-  // 코네 실제 게시물 "돋거 왕창 모음"(작가 이름 목록)에서 가져온 것
-  const REAL_NAMES = {
-    Wmhhbw: 'Zhao', TU9NTw: 'MOMO', TE1TSw: 'LMSK', // 패딩을 뗀 6자
-    bmFqYXI: 'najar', bmVOZUc: 'neNeG', // 패딩을 뗀 7자
-    MHptYW5u: '0zmann', VmFzdDNE: 'Vast3D', VGlyX0Fs: 'Tir_Al', // 8자: 숫자·밑줄이 낀 이름
-    M0Rlc3NqaXQ: '3Dessjit', VGluam9nbzNE: 'Tinjogo3D', ZGFya0JsZWVk: 'darkBleed', Q0FO44Ga44KB: 'CANずめ',
+  // 코네에서 본 작가 이름의 모양(길이, 대소문자, 숫자·밑줄 위치)만 본뜬 가짜 이름
+  const NAMES = {
+    RGVtbw: 'Demo', RkFLRQ: 'FAKE', U01QTA: 'SMPL', // 패딩을 뗀 6자
+    ZHVtbXk: 'dummy', bm9OYU0: 'noNaM', // 패딩을 뗀 7자
+    MGR1bW15: '0dummy', RmFrZTNE: 'Fake3D', RmFrX0lk: 'Fak_Id', // 8자: 숫자·밑줄이 낀 이름
+    M1NhbXBsZXM: '3Samples', U2FtcGxlczNE: 'Samples3D', dGVzdER1bW15: 'testDummy', VE9Z44GL44Gq: 'TOYかな',
   };
 
-  test('코네 실제 작가 이름: 패딩을 뗀 6·7자, 숫자·밑줄, 영어+일본어', () => {
-    for (const [token, text] of Object.entries(REAL_NAMES)) {
+  test('작가 이름 모양: 패딩을 뗀 6·7자, 숫자·밑줄, 영어+일본어', () => {
+    for (const [token, text] of Object.entries(NAMES)) {
       assert.equal(enc(text).replace(/=+$/, ''), token);
       assert.equal(only(`${token} 후타`).text, text, token);
       assert.equal(only(token, AREA.title).text, text, token);
@@ -150,15 +150,15 @@ test.describe('바꿔야 하는 문자열', () => {
     assert.equal(only('a29uZQ 입니다').text, 'kone'); // kone에서 패딩을 뗀 6자
   });
 
-  // 같은 게시물에서 1.2.0이 풀지 못한 것(이슈 #31)
+  // 1.2.0이 풀지 못한 모양(이슈 #31). 역시 가짜 이름이다
   const ACRONYM_NAMES = {
-    R2V1bGltWUtVTg: 'GeulimYKUN', UmVkUmFpblNGTQ: 'RedRainSFM', // 끝에 대문자 약어
-    UkRyZWFtZXI: 'RDreamer', // 앞에 대문자 약어
-    dGFLT0l5YWtp: 'taKOIyaki', // 가운데 대문자 약어
-    UmXvvJpJQQ: 'Re：IA', // 전각 쌍점(U+FF1A)으로 낱말 구분
+    RG9udXRzVEVTVA: 'DonutsTEST', QmlnTmFtZVRTVA: 'BigNameTST', // 끝에 대문자 약어
+    WFRlc3RlcnM: 'XTesters', // 앞에 대문자 약어
+    bm9UQUduYW1l: 'noTAGname', // 가운데 대문자 약어
+    SGnvvJpJRA: 'Hi：ID', // 전각 쌍점(U+FF1A)으로 낱말 구분
   };
 
-  test('코네 실제 작가 이름: 대문자 약어·전각 쌍점', () => {
+  test('작가 이름 모양: 대문자 약어·전각 쌍점', () => {
     for (const [token, text] of Object.entries(ACRONYM_NAMES)) {
       assert.equal(enc(text).replace(/=+$/, ''), token);
       assert.equal(only(`글 ${token} 끝`).text, text, token);
@@ -167,8 +167,8 @@ test.describe('바꿔야 하는 문자열', () => {
   });
 
   test('글자 뒤에 숫자만 붙은 이름은 숫자가 많아도 (예전처럼)', () => {
-    assert.equal(only('YTI3NjI3MTQy', AREA.title).text, 'a27627142');
-    assert.equal(only('anVuZTIwMTU 작품', AREA.title).text, 'june2015'); // 패딩을 뗀 11자
+    assert.equal(only('YTEwMjAzMDQw', AREA.title).text, 'a10203040');
+    assert.equal(only('dXNlcjIwMDA 작품', AREA.title).text, 'user2000'); // 패딩을 뗀 11자
   });
 
   test('제목 속 16자 이상은 패딩 없이도', () => {
@@ -193,13 +193,13 @@ test.describe('그대로 둬야 하는 문자열', () => {
     none('SEFM 모음'); // HAL (4자)
     none('a29u', AREA.title); // kon (4자)
   });
-  test('코네 실제 작가 이름 중 Base64가 아닌 것은 그대로', () => {
+  test('Base64가 아닌 작가 이름 모양은 그대로', () => {
     for (const s of [
-      'AidenHet', 'Amplected', 'Ass Depik', 'Blendy', 'BlobCG', 'bubukuin', 'Buckethead Ero', 'Cameel', 'ceo neet',
-      'chaosheartt', 'chekibrek', 'Dakkokujiro', 'Dominica9', 'DragonBreath', 'Floraxis', 'Henkawa', 'Juanpi',
-      'Kaotaro12', 'Kiramekuhoshi', 'Maiden Masher', 'MujitaX', 'MusiiX', 'Nyakumi', 'Pantsushi', 'QuencyyArt',
-      'Reinamation', 'sandtiage', 'SeventyFive', 'Shaggy SUSU', 'Shiina Ecchigawa', 'StarryMomoko', 'Suoiresnu',
-      'Totonito', 'Totoyuri', 'TwiistedLewds',
+      'PaperCup', 'Blueberry', 'Red Apple', 'Pencil', 'LampCG', 'notebook', 'Strawberry Jam', 'Carrot', 'red shoe',
+      'paperplanes', 'snowflake', 'Marshmallow', 'Umbrella9', 'WinterGarden', 'Hedgehog', 'Pancake', 'Button',
+      'Cabbage12', 'Thunderstorms', 'Yellow Basket', 'PillowX', 'LemonX', 'Biscuit', 'Pineapple', 'MorningArt',
+      'Caterpillar', 'crocodile', 'KitchenDoor', 'Cloudy TEST', 'Garden Raspberry', 'SilverTurtle', 'Butterfly',
+      'Mushroom', 'Elephant', 'MidnightTrain',
     ]) {
       none(s);
       none(s, AREA.title);
@@ -280,8 +280,8 @@ test.describe('그대로 둬야 하는 문자열', () => {
   test('일반 URL', () => none('https://kone.gg/s/somisoft?p=2'));
   test('주소 경로 속 Base64 모양 조각은 /로 나누지 않는다', () => {
     for (const s of [
-      'https://example.com/UmFkUm9hY2hIRA==', 'https://example.com/a/UmFkUm9hY2hIRA', 'example.com/UmFkUm9hY2hIRA==',
-      'www.example.com/UmFkUm9hY2hIRA==', 'https://e.com/?q=YWJj==/x',
+      'https://example.com/Rm9vTWFrZXJIRA==', 'https://example.com/a/Rm9vTWFrZXJIRA', 'example.com/Rm9vTWFrZXJIRA==',
+      'www.example.com/Rm9vTWFrZXJIRA==', 'https://e.com/?q=YWJj==/x',
     ]) none(s);
   });
   test('긴 Base64 덩어리를 /로 나눈 패딩 없는 짧은 조각은 보지 않는다', () => {

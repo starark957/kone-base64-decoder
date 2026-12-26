@@ -87,6 +87,9 @@
       'M5 15H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h9a1 1 0 0 1 1 1v1',
     ],
     check: ['M5 12.5l4.5 4.5L19 7.5'],
+    memo: ['M4 4h16v12H9l-5 4z', 'M8 8.5h8', 'M8 12h5'],
+    ban: ['M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z', 'M5.7 5.7l12.6 12.6'],
+    dropOff: ['M8.5 8.2L12 3.5c3 3.8 5.5 7 5.5 10.2l-.1 1.2', 'M6.9 10.8a6.6 6.6 0 0 0-.4 2.9 5.5 5.5 0 0 0 9.4 3.9', 'M4 4l16 16'],
     revert: ['M3 12a9 9 0 1 0 3-6.7', 'M3 3v6h6'],
   };
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -432,7 +435,8 @@
    * 묶음은 노드 하나라도 바뀌었으면 묶음 전체를 되돌린다.
    */
   function reconcile() {
-    if (pop && !pop.anchor.isConnected) closePopover(); // 화면이 바뀌어 원래 글자가 사라졌으면 닫는다
+    // 화면이 바뀌어 원래 글자가 사라졌거나, 차단해서 가려졌으면 닫는다
+    if (pop && (!pop.anchor.isConnected || pop.anchor.closest('[data-b64d-blocked]'))) closePopover();
     let removed = 0;
     for (const bundle of [...bundles]) {
       if (isBroken(bundle)) {
@@ -652,6 +656,6 @@
     root.addEventListener('resize', placePopover);
   }
 
-  const replacer = { decorateArea, decorateTextNode, reconcile, restoreAll, countAll, installClickHandler };
+  const replacer = { decorateArea, decorateTextNode, reconcile, restoreAll, countAll, installClickHandler, icon };
   root.B64D = Object.assign(root.B64D || {}, { replacer });
 })(globalThis);

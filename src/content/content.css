@@ -47,6 +47,368 @@
   display: none !important;
 }
 
+/*
+ * 차단한 사용자의 댓글과 글 목록의 글 (blocker.js)
+ * 기본은 안의 내용을 모두 숨기고 문구만 보인다. 가린 글이 실수로 열리지 않게 클릭도 받지 않는다.
+ */
+[data-b64d-blocked='gone'],
+[data-b64d-blocked='post'] > *,
+[data-b64d-blocked='comment'] > * {
+  display: none !important;
+}
+
+[data-b64d-blocked='blank'],
+[data-b64d-blocked='row'] * {
+  visibility: hidden !important;
+}
+
+/* 글 목록의 문구는 제목 글자 앞에 놓아 다른 글의 제목과 줄을 맞춘다. 제목 글자는 그 뒤에 안 보이게 남는다. */
+[data-b64d-blocked='title'] {
+  text-overflow: clip !important;
+}
+
+/*
+ * 제목 앞의 서브 이름·아이콘은 자리까지 없애 문구가 늘 같은 위치에서 시작하게 한다.
+ * 모바일 행에서 제목 아래의 작성자 줄도 빈 줄로 남기지 않는다.
+ */
+[data-b64d-blocked='row'] :has(~ [data-b64d-blocked='title']),
+[data-b64d-blocked='row'] :has(> [data-b64d-blocked='title']) ~ * {
+  display: none !important;
+}
+
+[data-b64d-blocked='row'],
+[data-b64d-blocked='post'],
+[data-b64d-blocked='comment'] {
+  pointer-events: none !important;
+}
+
+[data-b64d-blocked='title']::before,
+[data-b64d-blocked='post']::before,
+[data-b64d-blocked='comment']::before {
+  color: #52525b; /* 코네의 행은 글자색이 이미 흐린 곳이 있어, 물려받지 않고 정한다 */
+  font-size: 14px;
+  font-weight: 500;
+}
+
+:root.dark [data-b64d-blocked='title']::before,
+:root.dark [data-b64d-blocked='post']::before,
+:root.dark [data-b64d-blocked='comment']::before {
+  color: #b4b4bd;
+}
+
+[data-b64d-blocked='post']::before,
+[data-b64d-blocked='comment']::before {
+  display: block;
+  line-height: 20px;
+}
+
+[data-b64d-blocked='title']::before {
+  content: '차단한 사용자의 글';
+  visibility: visible;
+}
+
+[data-b64d-blocked='post']::before {
+  content: '차단한 사용자의 글';
+  padding: 4px 12px;
+}
+
+[data-b64d-blocked='comment']::before {
+  content: '차단한 사용자의 댓글';
+}
+
+/* 닉네임 우클릭 메뉴(body 끝에 붙는다): 머리글 / 닉네임 / 항목을 가는 선으로 나눈다 */
+.b64d-menu {
+  position: fixed;
+  z-index: 2147483000;
+  box-sizing: border-box;
+  min-width: 200px;
+  max-width: 280px;
+  padding: 4px 0;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  color: #212121;
+  font: 15px/1.4 system-ui, -apple-system, 'Segoe UI', 'Malgun Gothic', sans-serif;
+  text-align: left;
+}
+
+:root.dark .b64d-menu {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: #2e2e2e;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+  color: #ffffff;
+}
+
+.b64d-menu .b64d-menu-head,
+.b64d-menu .b64d-menu-name {
+  overflow: hidden;
+  padding: 7px 16px;
+  color: color-mix(in srgb, currentColor 60%, transparent);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.b64d-menu .b64d-menu-head {
+  font-size: 12.5px;
+}
+
+.b64d-menu .b64d-menu-name,
+.b64d-menu .b64d-menu-item {
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.b64d-menu .b64d-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 9px 16px;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.b64d-menu .b64d-menu-item:hover,
+.b64d-menu .b64d-menu-item:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.b64d-menu .b64d-ico {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.b64d-menu .b64d-menu-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.b64d-menu .b64d-menu-note {
+  display: block;
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+/* 메모 입력 칸 */
+.b64d-menu .b64d-menu-form {
+  display: grid;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 278px;
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.b64d-menu .b64d-menu-input {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.b64d-menu .b64d-menu-input:focus {
+  outline: 2px solid #3b82f6;
+  outline-offset: -1px;
+}
+
+.b64d-menu .b64d-menu-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.b64d-menu .b64d-menu-btn {
+  margin: 0;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.b64d-menu .b64d-menu-btn:hover,
+.b64d-menu .b64d-menu-btn:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, currentColor 24%, transparent);
+}
+
+/* 메모 색: 견본 열 개와 색상 코드 칸을 일곱 칸씩 두 줄로 놓는다 */
+.b64d-menu .b64d-menu-palette {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.b64d-menu .b64d-menu-swatch {
+  aspect-ratio: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--c);
+  cursor: pointer;
+}
+
+.b64d-menu .b64d-menu-swatch[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--c);
+}
+
+:root.dark .b64d-menu .b64d-menu-swatch[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px #2e2e2e, 0 0 0 4px var(--c);
+}
+
+.b64d-menu .b64d-menu-swatch:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.b64d-menu .b64d-menu-code {
+  display: flex;
+  grid-column: span 4;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+.b64d-menu .b64d-menu-code:focus-within {
+  outline: 2px solid #3b82f6;
+  outline-offset: -1px;
+}
+
+.b64d-menu .b64d-menu-code:has(:invalid) {
+  outline-color: #ef4444;
+  border-color: #ef4444;
+}
+
+.b64d-menu .b64d-menu-hex {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+}
+
+.b64d-menu .b64d-menu-reset {
+  display: flex;
+  align-items: center;
+  margin-right: auto;
+  padding: 5px 10px;
+}
+
+.b64d-menu .b64d-menu-reset .b64d-ico {
+  width: 16px;
+  height: 16px;
+}
+
+/*
+ * 닉네임 옆의 메모 (memo-view.js)와 메모 창의 미리 보기. 길면 줄이고, 전체는 마우스를 올리거나 우클릭 메뉴에서 본다.
+ * 코네의 닉네임은 흐린 회색이라 글자색을 물려받으면 읽기 어렵다. 풀린 글자의 파란 칩과도 구분되게 메모지 색을 따로 쓴다.
+ * 사용자가 고른 색(--b64d-memo-bg)과 거기에 맞춘 글자색(--b64d-memo-fg)은 memo-view.js가 요소에 정한다.
+ */
+[data-b64d-memo]::after {
+  content: attr(data-b64d-memo);
+}
+
+[data-b64d-memo]::after,
+.b64d-menu .b64d-menu-preview {
+  display: inline-block;
+  overflow: hidden;
+  box-sizing: border-box;
+  max-width: 16em;
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--b64d-memo-bg, #fde68a);
+  color: var(--b64d-memo-fg, #451a03);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+:root.dark [data-b64d-memo]::after,
+:root.dark .b64d-menu .b64d-menu-preview {
+  background: var(--b64d-memo-bg, #57430f);
+  color: var(--b64d-memo-fg, #fef3c7);
+}
+
+.b64d-menu .b64d-menu-preview {
+  max-width: 100%;
+}
+
+.b64d-menu .b64d-menu-preview[hidden] {
+  display: none;
+}
+
+/*
+ * 글 목록의 작성자 칸(span)은 좁다. 메모는 닉네임을 뺀 나머지 폭에 맞춰 줄어든다.
+ * 닉네임이 길어 자리가 없으면 메모가 칸 오른쪽 끝에 붙어(sticky) 닉네임의 끝을 덮는다.
+ */
+span[data-b64d-memo] {
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+/* 닉네임을 감싼 요소 중 줄어들지 않는 것(shrink-0)이 있으면 메모가 칸 끝에서 잘린다. */
+:has(> span[data-b64d-memo]),
+.shrink-0:has(> * > span[data-b64d-memo]) {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+/* 데스크톱 행의 작성자 칸은 양옆 칸과의 간격을 절반쯤 빌려 짧은 메모가 다 보이게 한다. */
+div[title] > div:has(span[data-b64d-memo]) {
+  margin-inline: -7px;
+}
+
+span[data-b64d-memo]::after {
+  position: sticky;
+  right: 0;
+  flex: 0 1 auto;
+  min-width: 2.5em;
+}
+
 /* ── 글자로 풀린 결과(제목·목록 제목·본문 문장): 파란 칩 + 왼쪽 강조선 ── */
 .b64d.b64d-text {
   padding: 0.05em 0.4em 0.05em 0.45em;
