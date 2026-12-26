@@ -32,11 +32,11 @@ test('manifest가 가리키는 파일이 모두 있다', () => {
   }
 });
 
-test('테스트 페이지는 콘텐츠 스크립트를 manifest와 같은 순서로 모두 불러온다', () => {
+test('테스트 페이지와 스토어 이미지 페이지는 콘텐츠 스크립트를 manifest와 같은 순서로 모두 불러온다', () => {
   const expected = manifest.content_scripts.flatMap((cs) => cs.js);
-  for (const name of ['kone-post.html', 'kone-list.html', 'stress.html']) {
-    const html = fs.readFileSync(path.join(root, 'tests/fixtures', name), 'utf8');
-    const loaded = [...html.matchAll(/<script src="\.\.\/\.\.\/([^"]+)"/g)].map((m) => m[1]);
+  for (const name of ['tests/fixtures/kone-post.html', 'tests/fixtures/kone-list.html', 'tests/fixtures/stress.html', 'store/shots.html']) {
+    const html = fs.readFileSync(path.join(root, name), 'utf8');
+    const loaded = [...html.matchAll(/<script src="(?:\.\.\/)+([^"]+)"/g)].map((m) => m[1]);
     assert.deepEqual(loaded, expected, name);
   }
 });

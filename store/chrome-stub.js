@@ -13,6 +13,12 @@
           for (const [k, v] of Object.entries(values)) { changes[k] = { oldValue: data[k], newValue: v }; data[k] = v; }
           for (const l of listeners) l(changes, 'sync');
         },
+        async remove(key) {
+          if (!(key in data)) return;
+          const changes = { [key]: { oldValue: data[key] } };
+          delete data[key];
+          for (const l of listeners) l(changes, 'sync');
+        },
       },
       onChanged: { addListener: (l) => listeners.add(l), removeListener: (l) => listeners.delete(l) },
     },
