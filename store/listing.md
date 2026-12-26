@@ -68,7 +68,7 @@ Base64로 적힌 문장을 볼 때마다 복사해서 디코더 사이트에 붙
 · kone.gg 페이지에서만 동작합니다.
 · 저장하는 정보는 팝업 설정, 직접 차단한 사용자의 ID·닉네임·차단한 시각, 직접 적은 메모와 메모 색, 그 대상의 ID·닉네임·적은 시각뿐입니다.
 
-소스 코드: https://github.com/starark957/kone-base64-decoder
+소스 코드: https://github.com/starark957/kone-helper
 
 이 확장 프로그램은 코네(kone.gg)와 관계없는 비공식 도구입니다.
 ```
@@ -91,9 +91,9 @@ Base64로 적힌 문장을 볼 때마다 복사해서 디코더 사이트에 붙
 
 **공식 URL**: 비워 둡니다(Search Console로 소유 확인한 사이트만 고를 수 있음).
 
-**홈페이지 URL**: https://github.com/starark957/kone-base64-decoder
+**홈페이지 URL**: https://github.com/starark957/kone-helper
 
-**지원 URL**: https://github.com/starark957/kone-base64-decoder/issues
+**지원 URL**: https://github.com/starark957/kone-helper/issues
 
 ## 3. 개인정보 보호 관행 (Privacy practices)
 
@@ -122,7 +122,7 @@ kone.gg의 게시물·댓글·글 목록을 읽기 편하게 만듭니다. Base6
 - 항목의 단일 목적과 관련 없는 목적으로 사용자 데이터를 사용하거나 전송하지 않습니다.
 - 신용도 판단이나 대출 목적으로 사용자 데이터를 사용하거나 전송하지 않습니다.
 
-**개인정보처리방침 URL**: https://github.com/starark957/kone-base64-decoder/blob/main/PRIVACY.md (수집하는 데이터가 없어 필수는 아니지만 넣어 두면 신뢰에 도움이 됩니다)
+**개인정보처리방침 URL**: https://github.com/starark957/kone-helper/blob/main/PRIVACY.md (수집하는 데이터가 없어 필수는 아니지만 넣어 두면 신뢰에 도움이 됩니다)
 
 ## 4. 배포 (Distribution)
 

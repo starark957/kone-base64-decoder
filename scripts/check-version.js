@@ -81,7 +81,7 @@ function main() {
   const read = (f) => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8'));
   const lockJson = read('package-lock.json');
   const notesPath = path.join(root, 'RELEASE_NOTES.md');
-  const repo = process.env.GITHUB_REPOSITORY || 'starark957/kone-base64-decoder';
+  const repo = process.env.GITHUB_REPOSITORY || 'starark957/kone-helper';
   const lsRemote = execFileSync('git', ['ls-remote', '--tags', `https://github.com/${repo}.git`], { encoding: 'utf8' });
   const input = {
     manifest: read('manifest.json').version,

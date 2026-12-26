@@ -23,7 +23,7 @@ gcloud iam workload-identity-pools providers create-oidc kone-base64-decoder \
   --location=global --workload-identity-pool=github \
   --issuer-uri="https://token.actions.githubusercontent.com" \
   --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id" \
-  --attribute-condition="assertion.repository_id=='1473202849' && assertion.repository_owner_id=='166977693' && assertion.event_name=='release' && assertion.workflow_ref.startsWith('starark957/kone-base64-decoder/.github/workflows/store.yml@refs/tags/v')"
+  --attribute-condition="assertion.repository_id=='1473202849' && assertion.repository_owner_id=='166977693' && assertion.event_name=='release' && assertion.workflow_ref.startsWith('starark957/kone-helper/.github/workflows/store.yml@refs/tags/v')"
 
 # 이 저장소에서 온 토큰만 서비스 계정을 가장할 수 있게 함
 gcloud iam service-accounts add-iam-policy-binding "cws-publisher@$PROJECT_ID.iam.gserviceaccount.com" \
@@ -54,6 +54,16 @@ https://chrome.google.com/webstore/devconsole/
 | `PUBLISHER_ID` | `f16d2545-a329-4a98-8e54-8c5f88723cc5` | 2-2의 게시자 ID |
 | `GCP_PROJECT_NUMBER` | `941904729537` | 1에서 출력된 `PROJECT_NUMBER` (프로젝트 `chrome-ext-cd`) |
 | `SERVICE_ACCOUNT` | `cws-publisher@chrome-ext-cd.iam.gserviceaccount.com` | 1에서 출력된 `SERVICE_ACCOUNT` |
+
+## 저장소 이름을 바꿨을 때
+
+provider의 조건에 저장소 이름이 들어 있어서, 이름을 바꾸면 조건도 고쳐야 스토어 배포가 됩니다. 고치기 전에 Release를 게시하면 `Google STS 토큰 교환` 단계에서 실패합니다. 숫자 ID는 이름을 바꿔도 그대로이고, provider ID(`kone-base64-decoder`)는 바꿀 수 없어서 예전 이름을 계속 씁니다.
+
+```bash
+gcloud iam workload-identity-pools providers update-oidc kone-base64-decoder \
+  --project=chrome-ext-cd --location=global --workload-identity-pool=github \
+  --attribute-condition="assertion.repository_id=='1473202849' && assertion.repository_owner_id=='166977693' && assertion.event_name=='release' && assertion.workflow_ref.startsWith('starark957/<새-이름>/.github/workflows/store.yml@refs/tags/v')"
+```
 
 ## 다른 확장 저장소에 쓰기
 
