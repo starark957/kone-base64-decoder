@@ -46,6 +46,8 @@
     `${selectors.user.comment} ${selectors.user.userLink}`,
     selectors.user.postAuthor,
     selectors.user.listAuthor,
+    // 가린 곳 안에서 닉네임이나 제목이 없어지거나 새로 그려지면 다시 가리거나 풀어야 한다
+    '[data-b64d-blocked]',
   ];
 
   /** 지금 설정으로 디코딩할 영역들(꺼져 있으면 빈 배열)과, 바뀌면 다시 처리할 곳의 선택자 합집합 */
@@ -68,7 +70,8 @@
     try {
       fn();
     } finally {
-      if (observer) observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      // href: 프레임워크가 댓글을 재사용하면서 닉네임 글자는 그대로 두고 프로필 주소의 ID만 바꿀 수 있다
+      if (observer) observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributeFilter: ['href'] });
     }
   }
 

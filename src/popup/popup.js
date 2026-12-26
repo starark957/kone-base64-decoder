@@ -38,7 +38,7 @@
         btn.type = 'button';
         btn.textContent = action;
         btn.setAttribute('aria-label', `${label} ${action}`);
-        btn.addEventListener('click', () => remove(user.key));
+        btn.addEventListener('click', () => trySave(() => remove(user.key)));
         const li = document.createElement('li');
         li.append(span('text', [span('title', [label]), span('desc', [describe(user)])]), btn);
         return li;
@@ -50,8 +50,22 @@
     renderUsers('blocked', list, { describe: (u) => u.id ?? '닉네임으로 차단', action: '해제', remove: blocklist.remove });
   const renderMemos = (list) => renderUsers('memos', list, { describe: (u) => u.text, action: '삭제', remove: memos.remove });
 
+  /** 저장하지 못하면 까닭을 알린다. */
+  async function trySave(save) {
+    try {
+      await save();
+    } catch (error) {
+      root.alert(
+        api.isStorageFull(error)
+          ? '저장 공간이 가득 차서 저장하지 못했습니다. 쓰지 않는 차단이나 메모를 지우고 다시 해 보세요.'
+          : `저장하지 못했습니다. 잠시 뒤에 다시 해 보세요.\n(${error?.message ?? error})`,
+      );
+    }
+  }
+
   async function update(patch) {
-    render(await settings.save(patch));
+    await trySave(() => settings.save(patch));
+    render(await settings.load()); // 저장하지 못했으면 스위치가 원래대로 돌아간다
   }
 
   async function init() {

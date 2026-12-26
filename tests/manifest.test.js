@@ -32,6 +32,15 @@ test('manifest가 가리키는 파일이 모두 있다', () => {
   }
 });
 
+test('테스트 페이지는 콘텐츠 스크립트를 manifest와 같은 순서로 모두 불러온다', () => {
+  const expected = manifest.content_scripts.flatMap((cs) => cs.js);
+  for (const name of ['kone-post.html', 'kone-list.html', 'stress.html']) {
+    const html = fs.readFileSync(path.join(root, 'tests/fixtures', name), 'utf8');
+    const loaded = [...html.matchAll(/<script src="\.\.\/\.\.\/([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(loaded, expected, name);
+  }
+});
+
 test('아이콘: 16·32·48·128px PNG가 실제 그 크기다', () => {
   assert.deepEqual(Object.keys(manifest.icons).sort(), ['128', '16', '32', '48']);
   for (const [size, file] of Object.entries(manifest.icons)) {

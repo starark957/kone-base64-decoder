@@ -434,7 +434,8 @@
    * 묶음은 노드 하나라도 바뀌었으면 묶음 전체를 되돌린다.
    */
   function reconcile() {
-    if (pop && !pop.anchor.isConnected) closePopover(); // 화면이 바뀌어 원래 글자가 사라졌으면 닫는다
+    // 화면이 바뀌어 원래 글자가 사라졌거나, 차단해서 가려졌으면 닫는다
+    if (pop && (!pop.anchor.isConnected || pop.anchor.closest('[data-b64d-blocked]'))) closePopover();
     let removed = 0;
     for (const bundle of [...bundles]) {
       if (isBroken(bundle)) {

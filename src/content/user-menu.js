@@ -44,11 +44,14 @@
     return `저장하지 못했습니다. 잠시 뒤에 다시 해 보세요.\n(${error?.message ?? error})`;
   }
 
-  async function trySave(promise) {
+  /** 저장하고 성공했는지 돌려준다. 실패하면 까닭을 알린다. */
+  async function trySave(save) {
     try {
-      await promise();
+      await save();
+      return true;
     } catch (error) {
       root.alert(saveErrorText(error));
+      return false;
     }
   }
 
@@ -82,11 +85,17 @@
     const byNick = current ? current.id === null : user.id === null;
     const note = byNick ? '닉네임이 같은 사람에게도 보입니다. ' : '';
     form.append(input, el('div', 'note', `${note}비우고 저장하면 지워집니다.`), buttons);
-    form.addEventListener('submit', (e) => {
+    const { box } = menu;
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const text = input.value;
-      close();
-      trySave(() => memos.save(current, user, text));
+      // 적는 동안 다른 탭에서 이 사람의 메모가 생겼으면 새로 만들지 않고 그 메모를 고친다
+      const target = current ?? (text.trim() ? memos.find(state.memoList, user) : null);
+      submit.disabled = true; // 저장하는 동안 다시 누르지 못하게 한다(Enter로도 제출되지 않는다)
+      const saved = await trySave(() => memos.save(target, user, text));
+      submit.disabled = false;
+      // 저장하지 못하면 적은 글을 복사하거나 다시 저장할 수 있게 열어 둔다
+      if (saved && menu?.box === box) close();
     });
     menu.editing = true;
     menu.box.querySelectorAll(`.${CLASS}-item`).forEach((node) => node.remove());
@@ -150,6 +159,7 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !e.isComposing) close();
     }, true);
+    root.addEventListener('popstate', close); // 뒤로·앞으로 가면 메뉴의 닉네임이 화면에서 사라진다
     // 스크롤로는 닫지 않는다. 스크롤 직후에 우클릭하면 늦게 온 scroll 이벤트가 방금 연 메뉴를 닫는다.
     root.addEventListener('blur', () => {
       if (menu && !menu.editing) close(); // 메모를 적다가 다른 창을 봐도 쓰던 글이 남게 한다
