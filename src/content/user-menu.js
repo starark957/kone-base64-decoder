@@ -2,9 +2,23 @@
 (function (root) {
   'use strict';
 
-  const { api, users, blocklist, memos, replacer } = root.B64D;
+  const { api, users, blocklist, memos, memoView, replacer } = root.B64D;
 
   const CLASS = 'b64d-menu';
+
+  /** 메모 색 견본. 이 밖의 색은 색상 코드로 적는다. */
+  const MEMO_COLORS = Object.freeze([
+    ['주황', '#ff6900'],
+    ['노랑', '#fcb900'],
+    ['민트', '#7bdcb5'],
+    ['초록', '#00d084'],
+    ['하늘', '#8ed1fc'],
+    ['파랑', '#0693e3'],
+    ['회색', '#abb8c3'],
+    ['빨강', '#eb144c'],
+    ['분홍', '#f78da7'],
+    ['보라', '#9900ef'],
+  ]);
 
   /** 켜진 기능과 지금 메모. 둘 다 꺼져 있으면 우클릭을 가로채지 않는다. */
   let state = { block: false, memo: false, memoList: [] };
@@ -66,6 +80,60 @@
     box.style.top = `${Math.max(8, Math.min(y, root.innerHeight - box.offsetHeight - 8))}px`;
   }
 
+  /**
+   * 메모 색을 고르는 칸: 견본, 색상 코드, 기본 색으로 되돌리는 버튼.
+   * onChange는 색이 바뀔 때마다 '#rrggbb'나 null(기본 색)을 받는다.
+   */
+  function colorPicker(initial, onChange) {
+    let color = initial;
+    const palette = el('div', 'palette');
+    palette.setAttribute('role', 'group');
+    palette.setAttribute('aria-label', '메모 색');
+    const swatches = MEMO_COLORS.map(([name, value]) => {
+      const btn = button('swatch');
+      btn.style.setProperty('--c', value);
+      btn.dataset.color = value;
+      btn.title = name;
+      btn.setAttribute('aria-label', name);
+      btn.addEventListener('click', () => pick(value));
+      return btn;
+    });
+    const code = el('label', 'code', '#');
+    const hex = el('input', 'hex');
+    hex.type = 'text';
+    hex.maxLength = 7;
+    hex.spellcheck = false;
+    hex.autocomplete = 'off';
+    hex.setAttribute('aria-label', '색상 코드');
+    code.append(hex);
+    palette.append(...swatches, code);
+    const reset = button('btn');
+    reset.classList.add(`${CLASS}-reset`);
+    reset.title = '기본 색으로';
+    reset.setAttribute('aria-label', '기본 색으로');
+    reset.append(replacer.icon('dropOff'));
+    reset.addEventListener('click', () => pick(null));
+
+    function update(next) {
+      color = next;
+      for (const btn of swatches) btn.setAttribute('aria-pressed', String(btn.dataset.color === color));
+      onChange(color);
+    }
+    function pick(next) {
+      hex.value = next ? next.slice(1) : '';
+      hex.setCustomValidity('');
+      update(next);
+    }
+    hex.addEventListener('input', () => {
+      const next = memos.normalizeColor(hex.value);
+      // 잘못 적은 코드는 저장할 때 브라우저가 이 문구로 알리고 저장을 막는다
+      hex.setCustomValidity(next || !hex.value.trim() ? '' : 'ff6900처럼 0~9, a~f로 된 여섯 자리나 세 자리 코드를 적어 주세요.');
+      update(next);
+    });
+    pick(initial);
+    return { palette, reset, value: () => color };
+  }
+
   /** 메뉴 자리에 메모 입력 칸을 연다. */
   function openEditor(user, x, y) {
     const current = memos.find(state.memoList, user);
@@ -75,16 +143,25 @@
     input.maxLength = memos.MAX_LENGTH;
     input.value = current?.text ?? '';
     input.setAttribute('aria-label', '메모');
+    // 고른 색으로 보일 모습을 닉네임 옆에 미리 보여 준다
+    const preview = el('span', 'preview');
+    const showText = () => {
+      preview.textContent = input.value.trim();
+      preview.hidden = !preview.textContent;
+    };
+    input.addEventListener('input', showText);
+    showText();
+    const picker = colorPicker(current?.color ?? null, (color) => memoView.setColor(preview, color));
     const cancel = button('btn', '취소');
     cancel.addEventListener('click', close);
     const submit = button('btn', '저장');
     submit.type = 'submit';
     const buttons = el('div', 'buttons');
-    buttons.append(cancel, submit);
+    buttons.append(picker.reset, cancel, submit);
     // ID 없이 새로 적거나 닉네임으로 저장된 메모를 고칠 때
     const byNick = current ? current.id === null : user.id === null;
     const note = byNick ? '닉네임이 같은 사람에게도 보입니다. ' : '';
-    form.append(input, el('div', 'note', `${note}비우고 저장하면 지워집니다.`), buttons);
+    form.append(input, picker.palette, el('div', 'note', `${note}비우고 저장하면 지워집니다.`), buttons);
     const { box } = menu;
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -92,13 +169,14 @@
       // 적는 동안 다른 탭에서 이 사람의 메모가 생겼으면 새로 만들지 않고 그 메모를 고친다
       const target = current ?? (text.trim() ? memos.find(state.memoList, user) : null);
       submit.disabled = true; // 저장하는 동안 다시 누르지 못하게 한다(Enter로도 제출되지 않는다)
-      const saved = await trySave(() => memos.save(target, user, text));
+      const saved = await trySave(() => memos.save(target, user, text, picker.value()));
       submit.disabled = false;
       // 저장하지 못하면 적은 글을 복사하거나 다시 저장할 수 있게 열어 둔다
       if (saved && menu?.box === box) close();
     });
     menu.editing = true;
     menu.box.querySelectorAll(`.${CLASS}-item`).forEach((node) => node.remove());
+    menu.box.querySelector(`.${CLASS}-name`).append(preview);
     menu.box.append(form);
     place(menu.box, x, y);
     input.focus({ preventScroll: true });

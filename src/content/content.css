@@ -205,7 +205,8 @@
 .b64d-menu .b64d-menu-form {
   display: grid;
   gap: 8px;
-  width: 248px;
+  box-sizing: border-box;
+  width: 278px;
   margin: 0;
   padding: 10px 16px;
   border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
@@ -252,12 +253,98 @@
   background: color-mix(in srgb, currentColor 24%, transparent);
 }
 
+/* 메모 색: 견본 열 개와 색상 코드 칸을 일곱 칸씩 두 줄로 놓는다 */
+.b64d-menu .b64d-menu-palette {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.b64d-menu .b64d-menu-swatch {
+  aspect-ratio: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--c);
+  cursor: pointer;
+}
+
+.b64d-menu .b64d-menu-swatch[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--c);
+}
+
+:root.dark .b64d-menu .b64d-menu-swatch[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px #2e2e2e, 0 0 0 4px var(--c);
+}
+
+.b64d-menu .b64d-menu-swatch:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.b64d-menu .b64d-menu-code {
+  display: flex;
+  grid-column: span 4;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+.b64d-menu .b64d-menu-code:focus-within {
+  outline: 2px solid #3b82f6;
+  outline-offset: -1px;
+}
+
+.b64d-menu .b64d-menu-code:has(:invalid) {
+  outline-color: #ef4444;
+  border-color: #ef4444;
+}
+
+.b64d-menu .b64d-menu-hex {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+}
+
+.b64d-menu .b64d-menu-reset {
+  display: flex;
+  align-items: center;
+  margin-right: auto;
+  padding: 5px 10px;
+}
+
+.b64d-menu .b64d-menu-reset .b64d-ico {
+  width: 16px;
+  height: 16px;
+}
+
 /*
- * 닉네임 옆의 메모 (memo-view.js). 길면 줄이고, 전체는 마우스를 올리거나 우클릭 메뉴에서 본다.
+ * 닉네임 옆의 메모 (memo-view.js)와 메모 창의 미리 보기. 길면 줄이고, 전체는 마우스를 올리거나 우클릭 메뉴에서 본다.
  * 코네의 닉네임은 흐린 회색이라 글자색을 물려받으면 읽기 어렵다. 풀린 글자의 파란 칩과도 구분되게 메모지 색을 따로 쓴다.
+ * 사용자가 고른 색(--b64d-memo-bg)과 거기에 맞춘 글자색(--b64d-memo-fg)은 memo-view.js가 요소에 정한다.
  */
 [data-b64d-memo]::after {
   content: attr(data-b64d-memo);
+}
+
+[data-b64d-memo]::after,
+.b64d-menu .b64d-menu-preview {
   display: inline-block;
   overflow: hidden;
   box-sizing: border-box;
@@ -265,8 +352,8 @@
   margin-left: 5px;
   padding: 0 5px;
   border-radius: 4px;
-  background: #fde68a;
-  color: #451a03;
+  background: var(--b64d-memo-bg, #fde68a);
+  color: var(--b64d-memo-fg, #451a03);
   font-size: 12px;
   font-weight: 500;
   line-height: 18px;
@@ -276,9 +363,18 @@
   vertical-align: middle;
 }
 
-:root.dark [data-b64d-memo]::after {
-  background: #57430f;
-  color: #fef3c7;
+:root.dark [data-b64d-memo]::after,
+:root.dark .b64d-menu .b64d-menu-preview {
+  background: var(--b64d-memo-bg, #57430f);
+  color: var(--b64d-memo-fg, #fef3c7);
+}
+
+.b64d-menu .b64d-menu-preview {
+  max-width: 100%;
+}
+
+.b64d-menu .b64d-menu-preview[hidden] {
+  display: none;
 }
 
 /*

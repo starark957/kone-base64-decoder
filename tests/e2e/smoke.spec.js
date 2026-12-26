@@ -768,8 +768,8 @@ test.describe('사용자 차단·메모', () => {
   async function submitMemo(p, name, text) {
     await name.click({ button: 'right' });
     await menuOf(p).locator('[data-action="memo"]').click();
-    await expect(menuOf(p).locator('input')).toBeFocused();
-    await menuOf(p).locator('input').fill(text);
+    await expect(menuOf(p).locator('.b64d-menu-input')).toBeFocused();
+    await menuOf(p).locator('.b64d-menu-input').fill(text);
     await p.keyboard.press('Enter');
   }
   /** 메모를 적어 저장한다. 저장되면 메뉴가 닫힌다. */
@@ -801,8 +801,8 @@ test.describe('사용자 차단·메모', () => {
     await nickname('comment-90001').click({ button: 'right' });
     await expect(menuOf(page)).toContainText('번역 잘하는 분');
     await menuOf(page).locator('[data-action="memo"]').click();
-    await expect(menuOf(page).locator('input')).toHaveValue('번역 잘하는 분');
-    await menuOf(page).locator('input').fill('버릴 내용');
+    await expect(menuOf(page).locator('.b64d-menu-input')).toHaveValue('번역 잘하는 분');
+    await menuOf(page).locator('.b64d-menu-input').fill('버릴 내용');
     await page.keyboard.press('Escape');
     await expect(menuOf(page)).toHaveCount(0);
     await expect(link).toHaveAttribute('data-b64d-memo', '번역 잘하는 분');
@@ -916,7 +916,7 @@ test.describe('사용자 차단·메모', () => {
     expect(message).not.toContain('새로고침');
     await expect(page.locator('[data-b64d-memo]')).toHaveCount(0);
     // 적은 글은 남아 있어, 자리를 비우고 그대로 다시 저장할 수 있다
-    await expect(menuOf(page).locator('input')).toHaveValue('가득');
+    await expect(menuOf(page).locator('.b64d-menu-input')).toHaveValue('가득');
 
     // 팝업에서 처음 바꾸는 설정도 저장되지 않는다. 알리고 스위치를 되돌린다.
     await popup.bringToFront();
@@ -991,6 +991,68 @@ test.describe('사용자 차단·메모', () => {
     await expect(page.locator('.b64d-pop')).toHaveCount(0);
   });
 
+  test('메모마다 색을 고르거나 색상 코드로 적을 수 있고, 기본 색으로 되돌릴 수 있다', async () => {
+    const menu = menuOf(page);
+    const link = page.locator('#row-text a.contents');
+    const preview = menu.locator('.b64d-menu-preview');
+    const colors = (locator, pseudo) =>
+      locator.evaluate((el, p) => {
+        const { backgroundColor, color } = getComputedStyle(el, p);
+        return [backgroundColor, color];
+      }, pseudo);
+    const edit = async () => {
+      await nickname('comment-90001').click({ button: 'right' });
+      await menu.locator('[data-action="memo"]').click();
+    };
+    const save = async () => {
+      await menu.locator('button[type="submit"]').click();
+      await expect(menu).toHaveCount(0);
+    };
+
+    await edit();
+    await expect(preview).toBeHidden();
+    await menu.locator('.b64d-menu-input').fill('색깔');
+    await expect(preview).toHaveText('색깔');
+    const basic = await colors(preview);
+    await menu.getByRole('button', { name: '빨강' }).click();
+    await expect(menu.getByRole('button', { name: '빨강' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(menu.locator('.b64d-menu-hex')).toHaveValue('eb144c');
+    expect((await colors(preview))[0]).toBe('rgb(235, 20, 76)');
+    await save();
+    await expect(link).toHaveAttribute('data-b64d-memo', '색깔');
+    await expect.poll(async () => (await colors(link, '::after'))[0]).toBe('rgb(235, 20, 76)');
+    await expect(popup.locator('#memos .dot')).toHaveCSS('background-color', 'rgb(235, 20, 76)');
+
+    // 색상 코드: 세 자리도 되고, 잘못 적으면 저장하지 않는다
+    await edit();
+    await expect(menu.getByRole('button', { name: '빨강' })).toHaveAttribute('aria-pressed', 'true');
+    await menu.locator('.b64d-menu-hex').fill('zzz');
+    await menu.locator('button[type="submit"]').click();
+    await expect(menu).toBeVisible();
+    await menu.locator('.b64d-menu-hex').fill('#003');
+    await save();
+    await expect.poll(() => colors(link, '::after')).toEqual(['rgb(0, 0, 51)', 'rgb(255, 255, 255)']);
+
+    // 기본 색으로 되돌리면 페이지의 요소에 남기는 것이 없다
+    await edit();
+    await menu.getByRole('button', { name: '기본 색으로' }).click();
+    await expect(menu.locator('.b64d-menu-hex')).toHaveValue('');
+    await save();
+    await expect.poll(() => colors(link, '::after')).toEqual(basic);
+    expect(await link.getAttribute('style')).toBeNull();
+    await expect(popup.locator('#memos .dot')).toHaveCount(0);
+
+    // 메모 보이기를 끄면 고른 색도 함께 없어진다
+    await edit();
+    await menu.getByRole('button', { name: '파랑' }).click();
+    await save();
+    await expect(link).toHaveAttribute('style', /--b64d-memo-bg/);
+    await popup.bringToFront();
+    await toggle('userMemo');
+    await expect(link).not.toHaveAttribute('data-b64d-memo', /.*/);
+    expect(await link.getAttribute('style')).toBeNull();
+  });
+
   test('메모를 적는 동안 다른 탭에서 같은 사람의 메모가 생기면 그 메모를 고친다', async () => {
     const list = await context.newPage();
     try {
@@ -998,7 +1060,7 @@ test.describe('사용자 차단·메모', () => {
       const author = list.locator('a[href$="/r6"] span.align-middle:visible');
       await author.click({ button: 'right' });
       await menuOf(list).locator('[data-action="memo"]').click();
-      await menuOf(list).locator('input').fill('목록에서');
+      await menuOf(list).locator('.b64d-menu-input').fill('목록에서');
       await popup.evaluate(() => chrome.storage.sync.set({ 'memo:fake_user_01': { nick: '가짜닉네임1', text: '댓글에서', at: 1 } }));
       await expect(author).toHaveAttribute('data-b64d-memo', '댓글에서');
       await menuOf(list).locator('button[type="submit"]').click();

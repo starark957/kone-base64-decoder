@@ -40,7 +40,13 @@
         btn.setAttribute('aria-label', `${label} ${action}`);
         btn.addEventListener('click', () => trySave(() => remove(user.key)));
         const li = document.createElement('li');
-        li.append(span('text', [span('title', [label]), span('desc', [describe(user)])]), btn);
+        const desc = span('desc', [describe(user)]);
+        if (user.color) { // 색을 고른 메모는 글 앞에 그 색을 보인다
+          const dot = span('dot', []);
+          dot.style.background = user.color;
+          desc.prepend(dot);
+        }
+        li.append(span('text', [span('title', [label]), desc]), btn);
         return li;
       }),
     );
