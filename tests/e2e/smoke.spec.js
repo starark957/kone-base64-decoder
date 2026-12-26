@@ -602,6 +602,53 @@ test.describe('사용자 차단·메모', () => {
     expect(await prevented(page.locator('#c-text'))).toBe(false);
   });
 
+  test('닉네임을 한 번 더 우클릭하면 메뉴가 닫히고 브라우저 메뉴가 닉네임에서 열린다', async () => {
+    // 확장이 막지 않은 우클릭만 여기까지 온다. 실제 브라우저 메뉴가 떠서 테스트를 멈추지 않게 기록만 하고 막는다.
+    await page.evaluate(() => {
+      window.nativeMenus = [];
+      window.addEventListener('contextmenu', (e) => {
+        window.nativeMenus.push(e.target.closest('a')?.getAttribute('href') ?? e.target.className);
+        e.preventDefault();
+      });
+    });
+    const native = () => page.evaluate(() => window.nativeMenus.splice(0));
+    const rightClick = (x, y) => page.mouse.click(x, y, { button: 'right' });
+    const menu = menuOf(page);
+    const nick = nickname('comment-90001');
+    await nick.scrollIntoViewIfNeeded();
+    const box = await nick.boundingBox();
+    const [x, y] = [box.x + 5, box.y + box.height / 2];
+
+    // 같은 자리, 메뉴 위로 조금 움직인 자리, 메뉴 밖의 같은 닉네임
+    for (const [dx, dy] of [[0, 0], [8, 4], [-3, 0]]) {
+      await rightClick(x, y);
+      await expect(menu).toHaveCount(1);
+      expect(await native()).toEqual([]);
+      await rightClick(x + dx, y + dy);
+      await expect(menu).toHaveCount(0);
+      expect(await native()).toEqual(['/u/fake_user_01']);
+    }
+
+    // 다른 닉네임을 우클릭하면 그 사람의 메뉴로 바뀐다
+    await rightClick(x, y);
+    await nickname('comment-90006').click({ button: 'right' });
+    await expect(menu).toHaveCount(1);
+    await expect(menu).toContainText('가짜닉네임6');
+    expect(await native()).toEqual([]);
+    // 닫은 뒤에는 다시 첫 번째 우클릭이다
+    await page.keyboard.press('Escape');
+    await nickname('comment-90006').click({ button: 'right' });
+    await expect(menu).toHaveCount(1);
+    expect(await native()).toEqual([]);
+
+    // 메모를 적는 중에는 입력 칸에서 브라우저 메뉴가 열리고 메모 창은 남는다
+    await menu.locator('[data-action="memo"]').click();
+    await menu.locator('.b64d-menu-input').fill('쓰던 메모');
+    await menu.locator('.b64d-menu-input').click({ button: 'right' });
+    expect(await native()).toEqual(['b64d-menu-input']);
+    await expect(menu.locator('.b64d-menu-input')).toHaveValue('쓰던 메모');
+  });
+
   test('차단하면 그 사람의 댓글이 가려지고 다른 사람의 답글은 남으며, 풀린 다른 댓글은 그대로다', async () => {
     await page.locator('#c-url .b64d-toggle').click(); // 차단해도 카드 상태가 초기화되지 않아야 한다
     await blockComment('comment-90001');

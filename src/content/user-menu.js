@@ -22,8 +22,10 @@
 
   /** 켜진 기능과 지금 메모. 둘 다 꺼져 있으면 우클릭을 가로채지 않는다. */
   let state = { block: false, memo: false, memoList: [] };
-  /** 열려 있는 메뉴 { box, editing } */
+  /** 열려 있는 메뉴 { box, el(우클릭한 닉네임 요소), editing } */
   let menu = null;
+  /** 메뉴가 열린 채 오른쪽 버튼을 눌러 닫은 메뉴 { el, inside(메뉴 위에서 눌렀는지) }. 이어지는 contextmenu에서 쓴다. */
+  let rightPressed = null;
 
   function el(tag, name, text) {
     const node = document.createElement(tag);
@@ -206,19 +208,37 @@
     // 메모를 적을 때 페이지의 단축키가 눌리지 않게 한다
     for (const type of ['keydown', 'keypress', 'keyup']) box.addEventListener(type, (e) => e.stopPropagation());
     document.body.append(box);
-    menu = { box, editing: false };
+    menu = { box, el: user.el, editing: false };
     place(box, x, y);
     box.querySelector('button').focus({ preventScroll: true });
   }
 
-  /** 닉네임 위의 우클릭만 가로챈다. Shift를 누르면 브라우저 메뉴가 그대로 나온다. */
+  /**
+   * 메뉴 밖을 누르면 닫는다. 오른쪽 버튼은 메뉴 위에서 눌러도 닫는다. 메뉴가 커서 자리에 열려 닉네임을 덮으므로,
+   * contextmenu 전에 치워야 브라우저 메뉴가 밑에 있는 닉네임 링크의 것으로 나온다.
+   * 메모를 적는 중에는 입력 칸의 붙여넣기 메뉴를 써야 하므로 그대로 둔다.
+   */
+  function onPointerDown(e) {
+    rightPressed = null;
+    if (!menu) return;
+    const inside = menu.box.contains(e.target);
+    if (e.button === 2 && !menu.editing) rightPressed = { el: menu.el, inside };
+    if (!inside || rightPressed) close();
+  }
+
+  /**
+   * 닉네임 위의 우클릭만 가로챈다. 메뉴가 열린 채 같은 닉네임이나 메뉴를 한 번 더 우클릭하거나,
+   * Shift를 누르고 우클릭하면 브라우저 메뉴가 그대로 나온다.
+   */
   function onContextMenu(e) {
+    const second = rightPressed;
+    rightPressed = null;
     const target = e.target instanceof Element ? e.target : null;
     if (menu && target && menu.box.contains(target)) return;
     close();
     if (!(state.block || state.memo) || e.shiftKey) return;
     const user = target && users.at(target);
-    if (!user) return;
+    if (!user || second?.inside || second?.el === user.el) return;
     e.preventDefault();
     e.stopPropagation();
     open(user, e.clientX, e.clientY);
@@ -231,9 +251,7 @@
 
   function install() {
     document.addEventListener('contextmenu', onContextMenu, true);
-    document.addEventListener('pointerdown', (e) => {
-      if (menu && !menu.box.contains(e.target)) close();
-    }, true);
+    document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !e.isComposing) close();
     }, true);
